@@ -163,7 +163,13 @@ export function SidebarNav() {
                 render={<SidebarMenuButton size="lg" />}
               >
                 <Avatar className="size-8">
-                  {user?.photoURL && <AvatarImage src={user.photoURL} />}
+                  {user?.photoURL && (
+                    <AvatarImage
+                      src={user.photoURL}
+                      referrerPolicy="no-referrer"
+                      alt={displayName}
+                    />
+                  )}
                   <AvatarFallback>
                     {user ? initials : <User className="size-4" />}
                   </AvatarFallback>
