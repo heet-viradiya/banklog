@@ -6,3 +6,4 @@ allowBuilds:
   msw: false
   '@firebase/util': true
   protobufjs: true
+  core-js: set this to true or false
