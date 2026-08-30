@@ -4,7 +4,7 @@ export function formatCurrency(
   locale: string = "en-IN"
 ): string {
   const symbol = currency === "INR" || currency === "₹" ? "₹" : currency
-  
+
   try {
     return new Intl.NumberFormat(locale, {
       style: "currency",

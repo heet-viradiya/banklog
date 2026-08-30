@@ -71,7 +71,7 @@ export function TransactionDeleteDialog({
           <AlertDialogAction
             onClick={handleDelete}
             disabled={deleting}
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            className="text-destructive-foreground bg-destructive hover:bg-destructive/90"
           >
             {deleting ? "Deleting..." : "Delete Transaction"}
           </AlertDialogAction>

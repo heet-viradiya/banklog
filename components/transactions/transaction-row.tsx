@@ -37,16 +37,16 @@ export function TransactionRow({
   const isTransfer = transaction.type === "transfer"
 
   return (
-    <div className="group flex items-center justify-between gap-3 rounded-2xl border bg-card p-3.5 transition-all hover:bg-muted/20 sm:p-4">
+    <div className="group flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card p-3.5 shadow-xs transition-all hover:border-primary/40 hover:bg-muted/30 sm:p-4">
       {/* Left: Type Icon & Details */}
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex min-w-0 items-center gap-3">
         <div
           className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
             isIncome
               ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
               : isExpense
-              ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
-              : "bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                : "bg-blue-500/10 text-blue-600 dark:text-blue-400"
           }`}
         >
           {isIncome ? (
@@ -58,28 +58,31 @@ export function TransactionRow({
           )}
         </div>
 
-        <div className="flex flex-col min-w-0">
+        <div className="flex min-w-0 flex-col">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-sm truncate">
+            <span className="truncate text-sm font-semibold">
               {transaction.description}
             </span>
             {transaction.category && (
-              <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4">
+              <Badge
+                variant="secondary"
+                className="h-4 shrink-0 px-1.5 py-0 text-[10px]"
+              >
                 {transaction.category}
               </Badge>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <span>{formatDate(transaction.date)}</span>
             <span>•</span>
             {isTransfer ? (
-              <span className="truncate">
+              <span className="truncate font-medium text-foreground/80">
                 {transaction.fromAccountName || "Account"} →{" "}
                 {transaction.toAccountName || "Account"}
               </span>
             ) : (
-              <span className="truncate">
+              <span className="truncate font-medium text-foreground/80">
                 {transaction.accountName || "Account"}
               </span>
             )}
@@ -94,22 +97,22 @@ export function TransactionRow({
       </div>
 
       {/* Right: Amount & Actions */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex shrink-0 items-center gap-2">
         <div className="text-right">
           <span
-            className={`font-bold text-sm sm:text-base tracking-tight ${
+            className={`text-sm font-bold tracking-tight tabular-nums sm:text-base ${
               isIncome
                 ? "text-emerald-600 dark:text-emerald-400"
                 : isExpense
-                ? "text-rose-600 dark:text-rose-400"
-                : "text-foreground"
+                  ? "text-rose-600 dark:text-rose-400"
+                  : "text-foreground"
             }`}
           >
             {isIncome ? "+" : isExpense ? "-" : ""}
             {formatCurrency(transaction.amount)}
           </span>
           {isTransfer && (
-            <span className="block text-[10px] text-muted-foreground">
+            <span className="block text-[10px] font-semibold text-muted-foreground uppercase">
               Transfer
             </span>
           )}
@@ -117,12 +120,18 @@ export function TransactionRow({
 
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={<Button variant="ghost" size="icon-sm" />}
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="text-muted-foreground hover:text-foreground"
+              />
+            }
           >
             <MoreVertical className="size-4" />
             <span className="sr-only">Actions</span>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="w-40">
             <DropdownMenuItem onClick={() => onEdit(transaction)}>
               <Pencil className="size-4" />
               <span>Edit</span>

@@ -10,6 +10,7 @@ import {
   orderBy,
   onSnapshot,
   runTransaction,
+  writeBatch,
 } from "firebase/firestore"
 import { db } from "@/lib/firebase"
 import {
@@ -22,7 +23,9 @@ function getTransactionsRef(userId: string) {
   return collection(db, "users", userId, "transactions")
 }
 
-function sanitizeFirestoreData<T extends Record<string, any>>(obj: T): Record<string, any> {
+function sanitizeFirestoreData<T extends Record<string, any>>(
+  obj: T
+): Record<string, any> {
   const clean: Record<string, any> = {}
   for (const [key, value] of Object.entries(obj)) {
     if (value !== undefined) {
@@ -106,12 +109,21 @@ export async function createTransaction(
     let fromSnap: any = null
     let toSnap: any = null
 
-    if ((input.type === "income" || input.type === "expense") && input.accountId) {
+    if (
+      (input.type === "income" || input.type === "expense") &&
+      input.accountId
+    ) {
       const accRef = doc(db, "users", userId, "accounts", input.accountId)
       accSnap = await t.get(accRef)
     } else if (input.type === "transfer") {
       if (input.fromAccountId) {
-        const fromRef = doc(db, "users", userId, "accounts", input.fromAccountId)
+        const fromRef = doc(
+          db,
+          "users",
+          userId,
+          "accounts",
+          input.fromAccountId
+        )
         fromSnap = await t.get(fromRef)
       }
       if (input.toAccountId) {
@@ -122,22 +134,52 @@ export async function createTransaction(
 
     // 2. ALL WRITES AFTER
     if (input.type === "income" && input.accountId && accSnap?.exists()) {
+      payload.accountName =
+        accountNames?.accountName || accSnap.data().name || ""
       const accRef = doc(db, "users", userId, "accounts", input.accountId)
-      const cur = Number(accSnap.data().currentBalance ?? accSnap.data().openingBalance) || 0
+      const cur =
+        Number(
+          accSnap.data().currentBalance ?? accSnap.data().openingBalance
+        ) || 0
       t.update(accRef, { currentBalance: cur + amount, updatedAt: now })
-    } else if (input.type === "expense" && input.accountId && accSnap?.exists()) {
+    } else if (
+      input.type === "expense" &&
+      input.accountId &&
+      accSnap?.exists()
+    ) {
+      payload.accountName =
+        accountNames?.accountName || accSnap.data().name || ""
       const accRef = doc(db, "users", userId, "accounts", input.accountId)
-      const cur = Number(accSnap.data().currentBalance ?? accSnap.data().openingBalance) || 0
+      const cur =
+        Number(
+          accSnap.data().currentBalance ?? accSnap.data().openingBalance
+        ) || 0
       t.update(accRef, { currentBalance: cur - amount, updatedAt: now })
     } else if (input.type === "transfer") {
       if (input.fromAccountId && fromSnap?.exists()) {
-        const fromRef = doc(db, "users", userId, "accounts", input.fromAccountId)
-        const cur = Number(fromSnap.data().currentBalance ?? fromSnap.data().openingBalance) || 0
+        payload.fromAccountName =
+          accountNames?.fromAccountName || fromSnap.data().name || ""
+        const fromRef = doc(
+          db,
+          "users",
+          userId,
+          "accounts",
+          input.fromAccountId
+        )
+        const cur =
+          Number(
+            fromSnap.data().currentBalance ?? fromSnap.data().openingBalance
+          ) || 0
         t.update(fromRef, { currentBalance: cur - amount, updatedAt: now })
       }
       if (input.toAccountId && toSnap?.exists()) {
+        payload.toAccountName =
+          accountNames?.toAccountName || toSnap.data().name || ""
         const toRef = doc(db, "users", userId, "accounts", input.toAccountId)
-        const cur = Number(toSnap.data().currentBalance ?? toSnap.data().openingBalance) || 0
+        const cur =
+          Number(
+            toSnap.data().currentBalance ?? toSnap.data().openingBalance
+          ) || 0
         t.update(toRef, { currentBalance: cur + amount, updatedAt: now })
       }
     }
@@ -162,14 +204,33 @@ export async function updateTransactionRecord(
 ): Promise<void> {
   const now = Date.now()
   const newType = newInput.type ?? oldTx.type
-  const newAmount = Math.abs(Number(newInput.amount !== undefined ? newInput.amount : oldTx.amount))
-  const newDate = Number(newInput.date !== undefined ? newInput.date : oldTx.date)
-  const newDescription = (newInput.description !== undefined ? newInput.description : oldTx.description).trim()
-  const newAccountId = newInput.accountId !== undefined ? newInput.accountId : oldTx.accountId
-  const newCategory = newInput.category !== undefined ? newInput.category : oldTx.category
-  const newPaymentMethod = newInput.paymentMethod !== undefined ? newInput.paymentMethod : oldTx.paymentMethod
-  const newFromAccountId = newInput.fromAccountId !== undefined ? newInput.fromAccountId : oldTx.fromAccountId
-  const newToAccountId = newInput.toAccountId !== undefined ? newInput.toAccountId : oldTx.toAccountId
+  const newAmount = Math.abs(
+    Number(newInput.amount !== undefined ? newInput.amount : oldTx.amount)
+  )
+  const newDate = Number(
+    newInput.date !== undefined ? newInput.date : oldTx.date
+  )
+  const newDescription = (
+    newInput.description !== undefined
+      ? newInput.description
+      : oldTx.description
+  ).trim()
+  const newAccountId =
+    newInput.accountId !== undefined ? newInput.accountId : oldTx.accountId
+  const newCategory =
+    newInput.category !== undefined ? newInput.category : oldTx.category
+  const newPaymentMethod =
+    newInput.paymentMethod !== undefined
+      ? newInput.paymentMethod
+      : oldTx.paymentMethod
+  const newFromAccountId =
+    newInput.fromAccountId !== undefined
+      ? newInput.fromAccountId
+      : oldTx.fromAccountId
+  const newToAccountId =
+    newInput.toAccountId !== undefined
+      ? newInput.toAccountId
+      : oldTx.toAccountId
 
   const txRef = doc(db, "users", userId, "transactions", transactionId)
 
@@ -198,7 +259,8 @@ export async function updateTransactionRecord(
       const accRef = doc(db, "users", userId, "accounts", accId)
       const snap = await t.get(accRef)
       if (snap.exists()) {
-        const cur = Number(snap.data().currentBalance ?? snap.data().openingBalance) || 0
+        const cur =
+          Number(snap.data().currentBalance ?? snap.data().openingBalance) || 0
         accountBalances.set(accId, cur)
         accountSnaps.set(accId, snap)
       }
@@ -206,30 +268,70 @@ export async function updateTransactionRecord(
 
     // 2. COMPUTE DELTAS
     // Revert old transaction effects
-    if (oldTx.type === "income" && oldTx.accountId && accountBalances.has(oldTx.accountId)) {
-      accountBalances.set(oldTx.accountId, accountBalances.get(oldTx.accountId)! - oldTx.amount)
-    } else if (oldTx.type === "expense" && oldTx.accountId && accountBalances.has(oldTx.accountId)) {
-      accountBalances.set(oldTx.accountId, accountBalances.get(oldTx.accountId)! + oldTx.amount)
+    if (
+      oldTx.type === "income" &&
+      oldTx.accountId &&
+      accountBalances.has(oldTx.accountId)
+    ) {
+      accountBalances.set(
+        oldTx.accountId,
+        accountBalances.get(oldTx.accountId)! - oldTx.amount
+      )
+    } else if (
+      oldTx.type === "expense" &&
+      oldTx.accountId &&
+      accountBalances.has(oldTx.accountId)
+    ) {
+      accountBalances.set(
+        oldTx.accountId,
+        accountBalances.get(oldTx.accountId)! + oldTx.amount
+      )
     } else if (oldTx.type === "transfer") {
       if (oldTx.fromAccountId && accountBalances.has(oldTx.fromAccountId)) {
-        accountBalances.set(oldTx.fromAccountId, accountBalances.get(oldTx.fromAccountId)! + oldTx.amount)
+        accountBalances.set(
+          oldTx.fromAccountId,
+          accountBalances.get(oldTx.fromAccountId)! + oldTx.amount
+        )
       }
       if (oldTx.toAccountId && accountBalances.has(oldTx.toAccountId)) {
-        accountBalances.set(oldTx.toAccountId, accountBalances.get(oldTx.toAccountId)! - oldTx.amount)
+        accountBalances.set(
+          oldTx.toAccountId,
+          accountBalances.get(oldTx.toAccountId)! - oldTx.amount
+        )
       }
     }
 
     // Apply new transaction effects
-    if (newType === "income" && newAccountId && accountBalances.has(newAccountId)) {
-      accountBalances.set(newAccountId, accountBalances.get(newAccountId)! + newAmount)
-    } else if (newType === "expense" && newAccountId && accountBalances.has(newAccountId)) {
-      accountBalances.set(newAccountId, accountBalances.get(newAccountId)! - newAmount)
+    if (
+      newType === "income" &&
+      newAccountId &&
+      accountBalances.has(newAccountId)
+    ) {
+      accountBalances.set(
+        newAccountId,
+        accountBalances.get(newAccountId)! + newAmount
+      )
+    } else if (
+      newType === "expense" &&
+      newAccountId &&
+      accountBalances.has(newAccountId)
+    ) {
+      accountBalances.set(
+        newAccountId,
+        accountBalances.get(newAccountId)! - newAmount
+      )
     } else if (newType === "transfer") {
       if (newFromAccountId && accountBalances.has(newFromAccountId)) {
-        accountBalances.set(newFromAccountId, accountBalances.get(newFromAccountId)! - newAmount)
+        accountBalances.set(
+          newFromAccountId,
+          accountBalances.get(newFromAccountId)! - newAmount
+        )
       }
       if (newToAccountId && accountBalances.has(newToAccountId)) {
-        accountBalances.set(newToAccountId, accountBalances.get(newToAccountId)! + newAmount)
+        accountBalances.set(
+          newToAccountId,
+          accountBalances.get(newToAccountId)! + newAmount
+        )
       }
     }
 
@@ -239,19 +341,35 @@ export async function updateTransactionRecord(
       t.update(accRef, { currentBalance: newBal, updatedAt: now })
     }
 
+    const resolvedAccName =
+      accountNames?.accountName ||
+      (newAccountId && accountSnaps.get(newAccountId)?.data()?.name) ||
+      oldTx.accountName ||
+      ""
+    const resolvedFromName =
+      accountNames?.fromAccountName ||
+      (newFromAccountId && accountSnaps.get(newFromAccountId)?.data()?.name) ||
+      oldTx.fromAccountName ||
+      ""
+    const resolvedToName =
+      accountNames?.toAccountName ||
+      (newToAccountId && accountSnaps.get(newToAccountId)?.data()?.name) ||
+      oldTx.toAccountName ||
+      ""
+
     const updatedPayload = sanitizeFirestoreData({
       type: newType,
       amount: newAmount,
       date: newDate,
       description: newDescription,
       accountId: newAccountId ?? "",
-      accountName: accountNames?.accountName ?? oldTx.accountName ?? "",
+      accountName: resolvedAccName,
       category: newCategory ?? "",
       paymentMethod: newPaymentMethod ?? "",
       fromAccountId: newFromAccountId ?? "",
-      fromAccountName: accountNames?.fromAccountName ?? oldTx.fromAccountName ?? "",
+      fromAccountName: resolvedFromName,
       toAccountId: newToAccountId ?? "",
-      toAccountName: accountNames?.toAccountName ?? oldTx.toAccountName ?? "",
+      toAccountName: resolvedToName,
       updatedAt: now,
     })
 
@@ -289,25 +407,138 @@ export async function deleteTransactionRecord(
     // 2. ALL WRITES AFTER
     if (tx.type === "income" && tx.accountId && accSnap?.exists()) {
       const accRef = doc(db, "users", userId, "accounts", tx.accountId)
-      const cur = Number(accSnap.data().currentBalance ?? accSnap.data().openingBalance) || 0
+      const cur =
+        Number(
+          accSnap.data().currentBalance ?? accSnap.data().openingBalance
+        ) || 0
       t.update(accRef, { currentBalance: cur - tx.amount, updatedAt: now })
     } else if (tx.type === "expense" && tx.accountId && accSnap?.exists()) {
       const accRef = doc(db, "users", userId, "accounts", tx.accountId)
-      const cur = Number(accSnap.data().currentBalance ?? accSnap.data().openingBalance) || 0
+      const cur =
+        Number(
+          accSnap.data().currentBalance ?? accSnap.data().openingBalance
+        ) || 0
       t.update(accRef, { currentBalance: cur + tx.amount, updatedAt: now })
     } else if (tx.type === "transfer") {
       if (tx.fromAccountId && fromSnap?.exists()) {
         const fromRef = doc(db, "users", userId, "accounts", tx.fromAccountId)
-        const cur = Number(fromSnap.data().currentBalance ?? fromSnap.data().openingBalance) || 0
+        const cur =
+          Number(
+            fromSnap.data().currentBalance ?? fromSnap.data().openingBalance
+          ) || 0
         t.update(fromRef, { currentBalance: cur + tx.amount, updatedAt: now })
       }
       if (tx.toAccountId && toSnap?.exists()) {
         const toRef = doc(db, "users", userId, "accounts", tx.toAccountId)
-        const cur = Number(toSnap.data().currentBalance ?? toSnap.data().openingBalance) || 0
+        const cur =
+          Number(
+            toSnap.data().currentBalance ?? toSnap.data().openingBalance
+          ) || 0
         t.update(toRef, { currentBalance: cur - tx.amount, updatedAt: now })
       }
     }
 
     t.delete(txRef)
   })
+}
+
+export async function bulkDeleteTransactions(
+  userId: string,
+  txs: Transaction[]
+): Promise<void> {
+  if (txs.length === 0) return
+
+  const now = Date.now()
+
+  await runTransaction(db, async (t) => {
+    // 1. ALL READS FIRST: gather unique account IDs
+    const accountIdsToFetch = new Set<string>()
+    txs.forEach((tx) => {
+      if ((tx.type === "income" || tx.type === "expense") && tx.accountId) {
+        accountIdsToFetch.add(tx.accountId)
+      } else if (tx.type === "transfer") {
+        if (tx.fromAccountId) accountIdsToFetch.add(tx.fromAccountId)
+        if (tx.toAccountId) accountIdsToFetch.add(tx.toAccountId)
+      }
+    })
+
+    const accountBalances = new Map<string, number>()
+    for (const accId of accountIdsToFetch) {
+      const accRef = doc(db, "users", userId, "accounts", accId)
+      const snap = await t.get(accRef)
+      if (snap.exists()) {
+        const cur =
+          Number(snap.data().currentBalance ?? snap.data().openingBalance) || 0
+        accountBalances.set(accId, cur)
+      }
+    }
+
+    // 2. COMPUTE DELTAS
+    txs.forEach((tx) => {
+      if (
+        tx.type === "income" &&
+        tx.accountId &&
+        accountBalances.has(tx.accountId)
+      ) {
+        accountBalances.set(
+          tx.accountId,
+          accountBalances.get(tx.accountId)! - tx.amount
+        )
+      } else if (
+        tx.type === "expense" &&
+        tx.accountId &&
+        accountBalances.has(tx.accountId)
+      ) {
+        accountBalances.set(
+          tx.accountId,
+          accountBalances.get(tx.accountId)! + tx.amount
+        )
+      } else if (tx.type === "transfer") {
+        if (tx.fromAccountId && accountBalances.has(tx.fromAccountId)) {
+          accountBalances.set(
+            tx.fromAccountId,
+            accountBalances.get(tx.fromAccountId)! + tx.amount
+          )
+        }
+        if (tx.toAccountId && accountBalances.has(tx.toAccountId)) {
+          accountBalances.set(
+            tx.toAccountId,
+            accountBalances.get(tx.toAccountId)! - tx.amount
+          )
+        }
+      }
+    })
+
+    // 3. ALL WRITES
+    for (const [accId, newBal] of accountBalances.entries()) {
+      const accRef = doc(db, "users", userId, "accounts", accId)
+      t.update(accRef, { currentBalance: newBal, updatedAt: now })
+    }
+
+    for (const tx of txs) {
+      const txRef = doc(db, "users", userId, "transactions", tx.id)
+      t.delete(txRef)
+    }
+  })
+}
+
+export async function bulkUpdateCategory(
+  userId: string,
+  transactionIds: string[],
+  newCategory: string
+): Promise<void> {
+  if (transactionIds.length === 0) return
+
+  const batch = writeBatch(db)
+  const now = Date.now()
+
+  transactionIds.forEach((id) => {
+    const txRef = doc(db, "users", userId, "transactions", id)
+    batch.update(txRef, {
+      category: newCategory,
+      updatedAt: now,
+    })
+  })
+
+  await batch.commit()
 }

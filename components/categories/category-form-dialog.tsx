@@ -69,7 +69,7 @@ export function CategoryFormDialog({
           name: name.trim(),
           type,
         })
-        toast.success("Category created successfully")
+        toast.success(`Category "${name.trim()}" created`)
       }
 
       onOpenChange(false)
@@ -85,7 +85,9 @@ export function CategoryFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Category" : "New Category"}</DialogTitle>
+          <DialogTitle>
+            {isEditing ? "Edit Category" : "New Category"}
+          </DialogTitle>
           <DialogDescription>
             {isEditing
               ? "Rename this category."
@@ -95,42 +97,44 @@ export function CategoryFormDialog({
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-2">
           {!isEditing && (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1.5">
               <Label>Category Type</Label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setType("expense")}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl border p-2.5 text-xs font-semibold transition-all ${
+                  className={`flex items-center justify-center gap-1.5 border p-2 text-xs font-semibold transition-all ${
                     type === "expense"
-                      ? "border-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-400 ring-2 ring-rose-500/20"
-                      : "border-border hover:bg-muted/50 text-muted-foreground"
+                      ? "border-rose-500 bg-rose-500/10 text-rose-600 ring-1 ring-rose-500 dark:text-rose-400"
+                      : "border-border text-muted-foreground hover:bg-muted/50"
                   }`}
                 >
-                  <ArrowUpRight className="size-4" />
+                  <ArrowUpRight className="size-3.5" />
                   <span>Expense</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setType("income")}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl border p-2.5 text-xs font-semibold transition-all ${
+                  className={`flex items-center justify-center gap-1.5 border p-2 text-xs font-semibold transition-all ${
                     type === "income"
-                      ? "border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 ring-2 ring-emerald-500/20"
-                      : "border-border hover:bg-muted/50 text-muted-foreground"
+                      ? "border-emerald-500 bg-emerald-500/10 text-emerald-600 ring-1 ring-emerald-500 dark:text-emerald-400"
+                      : "border-border text-muted-foreground hover:bg-muted/50"
                   }`}
                 >
-                  <ArrowDownLeft className="size-4" />
+                  <ArrowDownLeft className="size-3.5" />
                   <span>Income</span>
                 </button>
               </div>
             </div>
           )}
 
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="category-name">Category Name</Label>
             <Input
               id="category-name"
-              placeholder={type === "expense" ? "e.g. Subscriptions" : "e.g. Dividend"}
+              placeholder={
+                type === "expense" ? "e.g. Subscriptions" : "e.g. Dividend"
+              }
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -142,13 +146,18 @@ export function CategoryFormDialog({
             <Button
               type="button"
               variant="outline"
+              size="sm"
               onClick={() => onOpenChange(false)}
               disabled={submitting}
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? "Saving..." : isEditing ? "Save Changes" : "Create Category"}
+            <Button type="submit" size="sm" disabled={submitting}>
+              {submitting
+                ? "Saving..."
+                : isEditing
+                  ? "Save Changes"
+                  : "Create Category"}
             </Button>
           </DialogFooter>
         </form>

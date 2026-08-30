@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useMemo } from "react"
 import {
   Dialog,
   DialogContent,
@@ -13,6 +13,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { DatePicker } from "@/components/ui/date-picker"
+import {
   createTransaction,
   updateTransactionRecord,
 } from "@/lib/services/transaction-service"
@@ -24,11 +32,7 @@ import {
 import { Account } from "@/types/account"
 import { Category } from "@/types/category"
 import { toast } from "sonner"
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  ArrowLeftRight,
-} from "lucide-react"
+import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight } from "lucide-react"
 
 interface TransactionFormDialogProps {
   open: boolean
@@ -55,49 +59,79 @@ export function TransactionFormDialog({
 
   const [type, setType] = useState<TransactionType>(defaultType)
   const [amount, setAmount] = useState("")
-  const [date, setDate] = useState(() => new Date().toISOString().split("T")[0])
+  const [date, setDate] = useState<Date | undefined>(() => new Date())
   const [description, setDescription] = useState("")
   const [accountId, setAccountId] = useState("")
-  const [category, setCategory] = useState("")
-  const [paymentMethod, setPaymentMethod] = useState("")
   const [fromAccountId, setFromAccountId] = useState("")
   const [toAccountId, setToAccountId] = useState("")
+  const [category, setCategory] = useState("")
+  const [paymentMethod, setPaymentMethod] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
   const activeAccounts = accounts.filter((a) => a.isActive)
+
   const activeCategoriesForType = categories.filter(
     (c) => c.isActive && c.type === (type === "transfer" ? "expense" : type)
   )
+
+  const accountItems = useMemo(() => {
+    return activeAccounts.map((a) => ({
+      value: a.id,
+      label: `${a.name}${a.providerName ? ` (${a.providerName})` : ""}`,
+    }))
+  }, [activeAccounts])
+
+  const fromAccountItems = useMemo(() => {
+    return activeAccounts.map((a) => ({
+      value: a.id,
+      label: a.name,
+    }))
+  }, [activeAccounts])
+
+  const toAccountItems = useMemo(() => {
+    return activeAccounts
+      .filter((a) => a.id !== fromAccountId)
+      .map((a) => ({
+        value: a.id,
+        label: a.name,
+      }))
+  }, [activeAccounts, fromAccountId])
+
+  const categoryItems = useMemo(() => {
+    const list = activeCategoriesForType.map((c) => ({
+      value: c.name,
+      label: c.name,
+    }))
+    if (category && !activeCategoriesForType.some((c) => c.name === category)) {
+      list.push({ value: category, label: category })
+    }
+    return list
+  }, [activeCategoriesForType, category])
+
+  const paymentMethodItems = useMemo(() => {
+    return [
+      { value: "", label: "None" },
+      ...PAYMENT_METHODS.map((pm) => ({ value: pm, label: pm })),
+    ]
+  }, [])
 
   useEffect(() => {
     if (transactionToEdit) {
       setType(transactionToEdit.type)
       setAmount(String(transactionToEdit.amount))
-      setDate(
-        new Date(transactionToEdit.date).toISOString().split("T")[0] ||
-          new Date().toISOString().split("T")[0]
-      )
+      setDate(new Date(transactionToEdit.date))
       setDescription(transactionToEdit.description)
       setAccountId(transactionToEdit.accountId || "")
-      setCategory(transactionToEdit.category || "")
-      setPaymentMethod(transactionToEdit.paymentMethod || "")
       setFromAccountId(transactionToEdit.fromAccountId || "")
       setToAccountId(transactionToEdit.toAccountId || "")
+      setCategory(transactionToEdit.category || "")
+      setPaymentMethod(transactionToEdit.paymentMethod || "")
     } else {
       setType(defaultType)
       setAmount("")
-      setDate(new Date().toISOString().split("T")[0])
+      setDate(new Date())
       setDescription("")
       setPaymentMethod("")
-
-      const typeCats = categories.filter(
-        (c) => c.isActive && c.type === (defaultType === "transfer" ? "expense" : defaultType)
-      )
-      if (typeCats.length > 0) {
-        setCategory(typeCats[0].name)
-      } else {
-        setCategory(defaultType === "expense" ? "Other" : "Other")
-      }
 
       if (activeAccounts.length > 0) {
         setAccountId(activeAccounts[0].id)
@@ -105,47 +139,53 @@ export function TransactionFormDialog({
         if (activeAccounts.length > 1) {
           setToAccountId(activeAccounts[1].id)
         } else {
-          setToAccountId("")
+          setToAccountId(activeAccounts[0].id)
         }
       }
+
+      const defaultCats = categories.filter(
+        (c) =>
+          c.isActive &&
+          c.type === (defaultType === "transfer" ? "expense" : defaultType)
+      )
+      if (defaultCats.length > 0) {
+        setCategory(defaultCats[0].name)
+      } else {
+        setCategory(defaultType === "income" ? "Salary" : "Other")
+      }
     }
-  }, [transactionToEdit, defaultType, open, accounts, categories])
+  }, [transactionToEdit, defaultType, open])
 
   const handleTypeChange = (newType: TransactionType) => {
     setType(newType)
-    if (!transactionToEdit) {
-      const typeCats = categories.filter(
-        (c) => c.isActive && c.type === (newType === "transfer" ? "expense" : newType)
-      )
-      if (typeCats.length > 0) {
-        setCategory(typeCats[0].name)
-      } else {
-        setCategory("Other")
-      }
+    const matchingCats = categories.filter(
+      (c) =>
+        c.isActive && c.type === (newType === "transfer" ? "expense" : newType)
+    )
+    if (matchingCats.length > 0) {
+      setCategory(matchingCats[0].name)
+    } else {
+      setCategory(newType === "income" ? "Salary" : "Other")
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
     const numAmount = parseFloat(amount)
     if (isNaN(numAmount) || numAmount <= 0) {
-      toast.error("Please enter a valid amount greater than 0")
+      toast.error("Please enter a valid positive transaction amount")
       return
     }
 
     if (!description.trim()) {
-      toast.error("Please enter a description")
+      toast.error("Please enter a description for the transaction")
       return
     }
 
     if (type === "transfer") {
-      if (!fromAccountId) {
-        toast.error("Please select a source account")
-        return
-      }
-      if (!toAccountId) {
-        toast.error("Please select a destination account")
+      if (!fromAccountId || !toAccountId) {
+        toast.error("Please select both source and destination accounts")
         return
       }
       if (fromAccountId === toAccountId) {
@@ -159,12 +199,15 @@ export function TransactionFormDialog({
       }
     }
 
-    // Resolve Account Names
+    const dateTimestamp = date ? date.getTime() : Date.now()
+    if (isNaN(dateTimestamp)) {
+      toast.error("Please select a valid transaction date")
+      return
+    }
+
     const selectedAcc = accounts.find((a) => a.id === accountId)
     const fromAcc = accounts.find((a) => a.id === fromAccountId)
     const toAcc = accounts.find((a) => a.id === toAccountId)
-
-    const dateTimestamp = new Date(date).getTime() || Date.now()
 
     setSubmitting(true)
     try {
@@ -215,8 +258,8 @@ export function TransactionFormDialog({
           type === "income"
             ? "Income recorded"
             : type === "expense"
-            ? "Expense recorded"
-            : "Transfer completed"
+              ? "Expense recorded"
+              : "Transfer completed"
         )
       }
 
@@ -231,7 +274,7 @@ export function TransactionFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {isEditing ? "Edit Transaction" : "Record Transaction"}
@@ -240,8 +283,8 @@ export function TransactionFormDialog({
             {type === "income"
               ? "Add income to increase an account balance."
               : type === "expense"
-              ? "Record an expense to decrease an account balance."
-              : "Move money between your accounts without affecting net income/expense."}
+                ? "Record an expense to decrease an account balance."
+                : "Move money between your accounts."}
           </DialogDescription>
         </DialogHeader>
 
@@ -251,44 +294,44 @@ export function TransactionFormDialog({
             <button
               type="button"
               onClick={() => handleTypeChange("expense")}
-              className={`flex items-center justify-center gap-1.5 rounded-xl border p-2.5 text-xs font-semibold transition-all ${
+              className={`flex items-center justify-center gap-1.5 border p-2 text-xs font-semibold transition-all ${
                 type === "expense"
-                  ? "border-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-400 ring-2 ring-rose-500/20"
-                  : "border-border hover:bg-muted/50 text-muted-foreground"
+                  ? "border-rose-500 bg-rose-500/10 text-rose-600 ring-1 ring-rose-500 dark:text-rose-400"
+                  : "border-border text-muted-foreground hover:bg-muted/50"
               }`}
             >
-              <ArrowUpRight className="size-4" />
+              <ArrowUpRight className="size-3.5" />
               <span>Expense</span>
             </button>
             <button
               type="button"
               onClick={() => handleTypeChange("income")}
-              className={`flex items-center justify-center gap-1.5 rounded-xl border p-2.5 text-xs font-semibold transition-all ${
+              className={`flex items-center justify-center gap-1.5 border p-2 text-xs font-semibold transition-all ${
                 type === "income"
-                  ? "border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 ring-2 ring-emerald-500/20"
-                  : "border-border hover:bg-muted/50 text-muted-foreground"
+                  ? "border-emerald-500 bg-emerald-500/10 text-emerald-600 ring-1 ring-emerald-500 dark:text-emerald-400"
+                  : "border-border text-muted-foreground hover:bg-muted/50"
               }`}
             >
-              <ArrowDownLeft className="size-4" />
+              <ArrowDownLeft className="size-3.5" />
               <span>Income</span>
             </button>
             <button
               type="button"
               onClick={() => handleTypeChange("transfer")}
-              className={`flex items-center justify-center gap-1.5 rounded-xl border p-2.5 text-xs font-semibold transition-all ${
+              className={`flex items-center justify-center gap-1.5 border p-2 text-xs font-semibold transition-all ${
                 type === "transfer"
-                  ? "border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400 ring-2 ring-blue-500/20"
-                  : "border-border hover:bg-muted/50 text-muted-foreground"
+                  ? "border-blue-500 bg-blue-500/10 text-blue-600 ring-1 ring-blue-500 dark:text-blue-400"
+                  : "border-border text-muted-foreground hover:bg-muted/50"
               }`}
             >
-              <ArrowLeftRight className="size-4" />
+              <ArrowLeftRight className="size-3.5" />
               <span>Transfer</span>
             </button>
           </div>
 
           {/* Amount & Date */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="tx-amount">
                 Amount <span className="text-destructive">*</span>
               </Label>
@@ -303,22 +346,20 @@ export function TransactionFormDialog({
                 autoFocus
               />
             </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="tx-date">
+            <div className="flex flex-col gap-1.5">
+              <Label>
                 Date <span className="text-destructive">*</span>
               </Label>
-              <Input
-                id="tx-date"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                required
+              <DatePicker
+                date={date}
+                onDateChange={(d) => setDate(d)}
+                placeholder="Select date"
               />
             </div>
           </div>
 
           {/* Description */}
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="tx-desc">
               Description <span className="text-destructive">*</span>
             </Label>
@@ -328,8 +369,8 @@ export function TransactionFormDialog({
                 type === "income"
                   ? "e.g. Monthly Salary, Freelance project"
                   : type === "expense"
-                  ? "e.g. Grocery shopping, Electricity bill"
-                  : "e.g. ATM withdrawal, Card payment"
+                    ? "e.g. Grocery shopping, Electricity bill"
+                    : "e.g. ATM withdrawal, Card payment"
               }
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -339,76 +380,93 @@ export function TransactionFormDialog({
 
           {/* Account Selection for Income / Expense */}
           {type !== "transfer" && (
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="tx-account">
+            <div className="flex flex-col gap-1.5">
+              <Label>
                 Account <span className="text-destructive">*</span>
               </Label>
-              <select
-                id="tx-account"
+              <Select
+                items={accountItems}
                 value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-                className="flex h-9 w-full rounded-2xl border border-transparent bg-input/50 px-3 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
-                required
+                onValueChange={(val) => setAccountId(val ?? "")}
               >
-                <option value="" disabled>
-                  Select Account
-                </option>
-                {activeAccounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name} ({acc.providerName || acc.type})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Select Account">
+                    {(val) => {
+                      const a = activeAccounts.find((x) => x.id === val)
+                      return a
+                        ? `${a.name}${a.providerName ? ` (${a.providerName})` : ""}`
+                        : val || "Select Account"
+                    }}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {accountItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           )}
 
           {/* Transfer Accounts (From and To) */}
           {type === "transfer" && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="tx-from-account">
-                  From Account (Source) <span className="text-destructive">*</span>
+              <div className="flex flex-col gap-1.5">
+                <Label>
+                  From Account (Source){" "}
+                  <span className="text-destructive">*</span>
                 </Label>
-                <select
-                  id="tx-from-account"
+                <Select
+                  items={fromAccountItems}
                   value={fromAccountId}
-                  onChange={(e) => setFromAccountId(e.target.value)}
-                  className="flex h-9 w-full rounded-2xl border border-transparent bg-input/50 px-3 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
-                  required
+                  onValueChange={(val) => setFromAccountId(val ?? "")}
                 >
-                  <option value="" disabled>
-                    Source Account
-                  </option>
-                  {activeAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Source Account">
+                      {(val) => {
+                        const a = activeAccounts.find((x) => x.id === val)
+                        return a ? a.name : val || "Source Account"
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {fromAccountItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="tx-to-account">
-                  To Account (Destination) <span className="text-destructive">*</span>
+              <div className="flex flex-col gap-1.5">
+                <Label>
+                  To Account (Destination){" "}
+                  <span className="text-destructive">*</span>
                 </Label>
-                <select
-                  id="tx-to-account"
+                <Select
+                  items={toAccountItems}
                   value={toAccountId}
-                  onChange={(e) => setToAccountId(e.target.value)}
-                  className="flex h-9 w-full rounded-2xl border border-transparent bg-input/50 px-3 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
-                  required
+                  onValueChange={(val) => setToAccountId(val ?? "")}
                 >
-                  <option value="" disabled>
-                    Destination Account
-                  </option>
-                  {activeAccounts
-                    .filter((acc) => acc.id !== fromAccountId)
-                    .map((acc) => (
-                      <option key={acc.id} value={acc.id}>
-                        {acc.name}
-                      </option>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Destination Account">
+                      {(val) => {
+                        const a = activeAccounts.find((x) => x.id === val)
+                        return a ? a.name : val || "Destination Account"
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {toAccountItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
                     ))}
-                </select>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           )}
@@ -416,46 +474,51 @@ export function TransactionFormDialog({
           {/* Category & Payment Method for Income/Expense */}
           {type !== "transfer" && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="tx-category">
+              <div className="flex flex-col gap-1.5">
+                <Label>
                   Category <span className="text-destructive">*</span>
                 </Label>
-                <select
-                  id="tx-category"
+                <Select
+                  items={categoryItems}
                   value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="flex h-9 w-full rounded-2xl border border-transparent bg-input/50 px-3 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
-                  required
+                  onValueChange={(val) => setCategory(val ?? "")}
                 >
-                  {activeCategoriesForType.map((cat) => (
-                    <option key={cat.id} value={cat.name}>
-                      {cat.name}
-                    </option>
-                  ))}
-                  {/* Fallback if category from transaction is disabled */}
-                  {category &&
-                    !activeCategoriesForType.some((c) => c.name === category) && (
-                      <option value={category}>{category}</option>
-                    )}
-                </select>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select Category">
+                      {(val) => val || "Select Category"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categoryItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               {type === "expense" && (
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="tx-payment-method">Payment Method (Optional)</Label>
-                  <select
-                    id="tx-payment-method"
+                <div className="flex flex-col gap-1.5">
+                  <Label>Payment Method</Label>
+                  <Select
+                    items={paymentMethodItems}
                     value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="flex h-9 w-full rounded-2xl border border-transparent bg-input/50 px-3 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+                    onValueChange={(val) => setPaymentMethod(val ?? "")}
                   >
-                    <option value="">None</option>
-                    {PAYMENT_METHODS.map((pm) => (
-                      <option key={pm} value={pm}>
-                        {pm}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Select Method">
+                        {(val) => val || "None"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {paymentMethodItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               )}
             </div>
@@ -465,19 +528,20 @@ export function TransactionFormDialog({
             <Button
               type="button"
               variant="outline"
+              size="sm"
               onClick={() => onOpenChange(false)}
               disabled={submitting}
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" size="sm" disabled={submitting}>
               {submitting
                 ? "Saving..."
                 : isEditing
-                ? "Save Changes"
-                : type === "transfer"
-                ? "Record Transfer"
-                : `Save ${type === "income" ? "Income" : "Expense"}`}
+                  ? "Save Changes"
+                  : type === "transfer"
+                    ? "Record Transfer"
+                    : `Save ${type === "income" ? "Income" : "Expense"}`}
             </Button>
           </DialogFooter>
         </form>

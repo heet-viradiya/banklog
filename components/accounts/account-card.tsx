@@ -44,51 +44,62 @@ export function AccountCard({
   const typeLabels = {
     bank: "Bank",
     cash: "Cash",
-    upi_wallet: "UPI/Wallet",
+    upi_wallet: "UPI / Wallet",
   }
 
   return (
     <Card
-      className={`group relative overflow-hidden transition-all hover:shadow-md ${
-        !account.isActive ? "opacity-70 bg-muted/30" : ""
+      className={`group relative overflow-hidden transition-all hover:bg-muted/10 ${
+        !account.isActive ? "bg-muted/20 opacity-60" : ""
       }`}
     >
-      {/* Top Color Accent Line */}
+      {/* Top Color Accent Bar */}
       <div
         className="h-1 w-full"
         style={{ backgroundColor: account.color || "#2563eb" }}
       />
 
-      <CardContent className="flex flex-col justify-between p-5">
+      <CardContent className="flex flex-col justify-between gap-3 p-4">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <AccountIcon icon={account.icon} color={account.color} className="size-5" />
-            <div className="flex flex-col">
-              <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <AccountIcon
+              icon={account.icon}
+              color={account.color}
+              className="size-4"
+            />
+            <div className="flex min-w-0 flex-col">
+              <div className="flex items-center gap-1.5">
                 <h3
                   onClick={() => onView(account)}
-                  className="font-semibold text-base leading-tight hover:underline cursor-pointer"
+                  className="cursor-pointer truncate text-sm leading-tight font-semibold hover:underline"
                 >
                   {account.name}
                 </h3>
                 {!account.isActive && (
-                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
+                  <Badge
+                    variant="outline"
+                    className="h-3.5 shrink-0 px-1 py-0 text-[9px]"
+                  >
                     Archived
                   </Badge>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
+              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span>{typeLabels[account.type] || account.type}</span>
                 {account.providerName && (
                   <>
                     <span>•</span>
-                    <span className="truncate max-w-[120px]">{account.providerName}</span>
+                    <span className="max-w-[120px] truncate">
+                      {account.providerName}
+                    </span>
                   </>
                 )}
                 {account.last4 && (
                   <>
                     <span>•</span>
-                    <span className="font-mono">•••• {account.last4}</span>
+                    <span className="font-mono text-[11px]">
+                      •••• {account.last4}
+                    </span>
                   </>
                 )}
               </div>
@@ -98,33 +109,39 @@ export function AccountCard({
           {/* Action Menu */}
           <DropdownMenu>
             <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon-sm" />}
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="text-muted-foreground hover:text-foreground"
+                />
+              }
             >
-              <MoreVertical className="size-4" />
+              <MoreVertical className="size-3.5" />
               <span className="sr-only">Account actions</span>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" className="w-44">
               <DropdownMenuItem onClick={() => onView(account)}>
-                <Eye className="size-4" />
+                <Eye className="size-3.5" />
                 <span>View Details</span>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => onEdit(account)}>
-                <Pencil className="size-4" />
+                <Pencil className="size-3.5" />
                 <span>Edit Account</span>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => onAdjust(account)}>
-                <Scale className="size-4" />
+                <Scale className="size-3.5" />
                 <span>Adjust Balance</span>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => onToggleStatus(account)}>
                 {account.isActive ? (
                   <>
-                    <Archive className="size-4" />
+                    <Archive className="size-3.5" />
                     <span>Archive Account</span>
                   </>
                 ) : (
                   <>
-                    <ArchiveRestore className="size-4" />
+                    <ArchiveRestore className="size-3.5" />
                     <span>Unarchive Account</span>
                   </>
                 )}
@@ -134,7 +151,7 @@ export function AccountCard({
                 onClick={() => onDelete(account)}
                 className="text-destructive focus:text-destructive"
               >
-                <Trash2 className="size-4" />
+                <Trash2 className="size-3.5" />
                 <span>Delete Account</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -142,17 +159,21 @@ export function AccountCard({
         </div>
 
         {/* Balance Display */}
-        <div className="mt-5 flex items-baseline justify-between pt-3 border-t border-border/50">
+        <div className="flex items-baseline justify-between border-t border-border/40 pt-2">
           <div className="flex flex-col">
-            <span className="text-xs text-muted-foreground font-medium">Balance</span>
-            <span className="text-xl font-bold tracking-tight">
+            <span className="text-[10px] font-medium tracking-wider text-muted-foreground uppercase">
+              Current Balance
+            </span>
+            <span className="font-mono text-lg font-bold tracking-tight tabular-nums">
               {formatCurrency(account.currentBalance, account.currency)}
             </span>
           </div>
 
           <div className="text-right">
-            <span className="text-[11px] text-muted-foreground block">Opening</span>
-            <span className="text-xs font-medium text-muted-foreground">
+            <span className="block text-[10px] text-muted-foreground uppercase">
+              Opening
+            </span>
+            <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
               {formatCurrency(account.openingBalance, account.currency)}
             </span>
           </div>

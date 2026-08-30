@@ -3,10 +3,23 @@
 import React, { useState, useEffect, useMemo } from "react"
 import { useAuth } from "@/components/auth-provider"
 import { AppHeader } from "@/components/app-header"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { subscribeToAccounts } from "@/lib/services/account-service"
 import { subscribeToTransactions } from "@/lib/services/transaction-service"
 import { Account } from "@/types/account"
@@ -26,7 +39,6 @@ import {
   FileJson,
   FileDown,
   Filter,
-  CheckCircle2,
 } from "lucide-react"
 
 export default function ExportPage() {
@@ -38,7 +50,9 @@ export default function ExportPage() {
   // Filters
   const [accountFilter, setAccountFilter] = useState<string>("all")
   const [typeFilter, setTypeFilter] = useState<"all" | TransactionType>("all")
-  const [dateFilter, setDateFilter] = useState<"all" | "this_month" | "last_month" | "this_year">("all")
+  const [dateFilter, setDateFilter] = useState<
+    "all" | "this_month" | "last_month" | "this_year"
+  >("all")
 
   useEffect(() => {
     if (!user) return
@@ -114,7 +128,8 @@ export default function ExportPage() {
             return false
           }
         } else if (dateFilter === "last_month") {
-          const lastMonthYear = currentMonth === 0 ? currentYear - 1 : currentYear
+          const lastMonthYear =
+            currentMonth === 0 ? currentYear - 1 : currentYear
           const lastMonth = currentMonth === 0 ? 11 : currentMonth - 1
           if (
             txDate.getFullYear() !== lastMonthYear ||
@@ -172,81 +187,134 @@ export default function ExportPage() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Export Data</h2>
           <p className="text-sm text-muted-foreground">
-            Download your transactions, account balances, and financial records in
-            standard formats.
+            Download your financial records, transactions, and account
+            statements.
           </p>
         </div>
 
         {/* Filter Selection Card */}
         <Card>
-          <CardHeader className="pb-3">
+          <CardHeader className="border-b pb-3">
             <div className="flex items-center gap-2">
               <Filter className="size-4 text-primary" />
-              <CardTitle className="text-base">Export Scope & Filters</CardTitle>
+              <CardTitle className="text-sm font-semibold">
+                Export Scope & Filters
+              </CardTitle>
             </div>
             <CardDescription>
               Select which records to include in your export download
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-3">
+          <CardContent className="grid gap-4 pt-4 sm:grid-cols-3">
             {/* Account Filter */}
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="exp-account">Account</Label>
-              <select
-                id="exp-account"
+            <div className="flex flex-col gap-1.5">
+              <Label>Account</Label>
+              <Select
+                items={[
+                  { value: "all", label: `All Accounts (${accounts.length})` },
+                  ...accounts.map((a) => ({ value: a.id, label: a.name })),
+                ]}
                 value={accountFilter}
-                onChange={(e) => setAccountFilter(e.target.value)}
-                className="flex h-9 rounded-2xl border border-transparent bg-input/50 px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onValueChange={(val) => setAccountFilter(val ?? "all")}
               >
-                <option value="all">All Accounts ({accounts.length})</option>
-                {accounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="h-8 w-full text-xs">
+                  <SelectValue placeholder="All Accounts">
+                    {(val) => {
+                      if (val === "all")
+                        return `All Accounts (${accounts.length})`
+                      const a = accounts.find((x) => x.id === val)
+                      return a ? a.name : val || "All Accounts"
+                    }}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">
+                    All Accounts ({accounts.length})
+                  </SelectItem>
+                  {accounts.map((acc) => (
+                    <SelectItem key={acc.id} value={acc.id}>
+                      {acc.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Type Filter */}
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="exp-type">Transaction Type</Label>
-              <select
-                id="exp-type"
+            <div className="flex flex-col gap-1.5">
+              <Label>Transaction Type</Label>
+              <Select
+                items={[
+                  { value: "all", label: "All Types" },
+                  { value: "expense", label: "Expenses Only" },
+                  { value: "income", label: "Income Only" },
+                  { value: "transfer", label: "Transfers Only" },
+                ]}
                 value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value as any)}
-                className="flex h-9 rounded-2xl border border-transparent bg-input/50 px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onValueChange={(val) => setTypeFilter((val as any) ?? "all")}
               >
-                <option value="all">All Types (Income, Expense, Transfer)</option>
-                <option value="expense">Expenses Only</option>
-                <option value="income">Income Only</option>
-                <option value="transfer">Transfers Only</option>
-              </select>
+                <SelectTrigger className="h-8 w-full text-xs">
+                  <SelectValue placeholder="All Types">
+                    {(val) => {
+                      if (val === "expense") return "Expenses Only"
+                      if (val === "income") return "Income Only"
+                      if (val === "transfer") return "Transfers Only"
+                      return "All Types"
+                    }}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Types</SelectItem>
+                  <SelectItem value="expense">Expenses Only</SelectItem>
+                  <SelectItem value="income">Income Only</SelectItem>
+                  <SelectItem value="transfer">Transfers Only</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Date Filter */}
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="exp-date">Date Range</Label>
-              <select
-                id="exp-date"
+            <div className="flex flex-col gap-1.5">
+              <Label>Date Range</Label>
+              <Select
+                items={[
+                  { value: "all", label: "All Time" },
+                  { value: "this_month", label: "This Month" },
+                  { value: "last_month", label: "Last Month" },
+                  { value: "this_year", label: "This Year" },
+                ]}
                 value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value as any)}
-                className="flex h-9 rounded-2xl border border-transparent bg-input/50 px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onValueChange={(val) => setDateFilter((val as any) ?? "all")}
               >
-                <option value="all">All Time</option>
-                <option value="this_month">This Month</option>
-                <option value="last_month">Last Month</option>
-                <option value="this_year">This Year</option>
-              </select>
+                <SelectTrigger className="h-8 w-full text-xs">
+                  <SelectValue placeholder="All Time">
+                    {(val) => {
+                      if (val === "this_month") return "This Month"
+                      if (val === "last_month") return "Last Month"
+                      if (val === "this_year") return "This Year"
+                      return "All Time"
+                    }}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Time</SelectItem>
+                  <SelectItem value="this_month">This Month</SelectItem>
+                  <SelectItem value="last_month">Last Month</SelectItem>
+                  <SelectItem value="this_year">This Year</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </CardContent>
-          <div className="flex items-center justify-between border-t px-6 py-3 bg-muted/20 text-xs text-muted-foreground">
+          <div className="flex items-center justify-between border-t bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
             <span>
               Matching:{" "}
-              <strong className="text-foreground">
-                {filteredTransactions.length} transaction(s)
-              </strong>
+              <strong className="font-mono text-foreground">
+                {filteredTransactions.length}
+              </strong>{" "}
+              transaction(s)
             </span>
-            {(accountFilter !== "all" || typeFilter !== "all" || dateFilter !== "all") && (
+            {(accountFilter !== "all" ||
+              typeFilter !== "all" ||
+              dateFilter !== "all") && (
               <button
                 type="button"
                 onClick={() => {
@@ -254,9 +322,9 @@ export default function ExportPage() {
                   setTypeFilter("all")
                   setDateFilter("all")
                 }}
-                className="text-primary hover:underline"
+                className="text-xs text-primary hover:underline"
               >
-                Reset to All Data
+                Reset Filters
               </button>
             )}
           </div>
@@ -265,20 +333,21 @@ export default function ExportPage() {
         {/* 4 Format Export Options Grid */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {/* CSV */}
-          <Card className="flex flex-col justify-between p-5 hover:border-primary/50 transition-colors">
+          <Card className="flex flex-col justify-between p-4 transition-colors hover:bg-muted/10">
             <div>
-              <div className="flex size-11 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 mb-3">
-                <FileText className="size-6" />
+              <div className="mb-3 flex size-9 items-center justify-center bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                <FileText className="size-5" />
               </div>
-              <h3 className="font-semibold text-base">CSV Format</h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Standard comma-separated format compatible with any spreadsheet program.
+              <h3 className="text-sm font-semibold">CSV Format</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Standard comma-separated format compatible with any spreadsheet
+                tool.
               </p>
             </div>
             <Button
-              className="mt-5 w-full"
+              className="mt-4 w-full"
               variant="outline"
-              size="sm"
+              size="xs"
               onClick={handleExportCSV}
               disabled={loading || filteredTransactions.length === 0}
             >
@@ -288,20 +357,20 @@ export default function ExportPage() {
           </Card>
 
           {/* Excel */}
-          <Card className="flex flex-col justify-between p-5 hover:border-primary/50 transition-colors">
+          <Card className="flex flex-col justify-between p-4 transition-colors hover:bg-muted/10">
             <div>
-              <div className="flex size-11 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 mb-3">
-                <FileSpreadsheet className="size-6" />
+              <div className="mb-3 flex size-9 items-center justify-center bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <FileSpreadsheet className="size-5" />
               </div>
-              <h3 className="font-semibold text-base">Excel Workbook</h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Formatted Microsoft Excel (.xlsx) spreadsheet with structured columns.
+              <h3 className="text-sm font-semibold">Excel Workbook</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Microsoft Excel (.xlsx) spreadsheet with structured columns.
               </p>
             </div>
             <Button
-              className="mt-5 w-full"
+              className="mt-4 w-full"
               variant="outline"
-              size="sm"
+              size="xs"
               onClick={handleExportExcel}
               disabled={loading || filteredTransactions.length === 0}
             >
@@ -311,20 +380,21 @@ export default function ExportPage() {
           </Card>
 
           {/* JSON */}
-          <Card className="flex flex-col justify-between p-5 hover:border-primary/50 transition-colors">
+          <Card className="flex flex-col justify-between p-4 transition-colors hover:bg-muted/10">
             <div>
-              <div className="flex size-11 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 mb-3">
-                <FileJson className="size-6" />
+              <div className="mb-3 flex size-9 items-center justify-center bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                <FileJson className="size-5" />
               </div>
-              <h3 className="font-semibold text-base">JSON Backup</h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Machine-readable structured backup containing accounts and transaction history.
+              <h3 className="text-sm font-semibold">JSON Backup</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Structured JSON backup containing full accounts and transaction
+                history.
               </p>
             </div>
             <Button
-              className="mt-5 w-full"
+              className="mt-4 w-full"
               variant="outline"
-              size="sm"
+              size="xs"
               onClick={handleExportJSON}
               disabled={loading}
             >
@@ -334,20 +404,21 @@ export default function ExportPage() {
           </Card>
 
           {/* PDF */}
-          <Card className="flex flex-col justify-between p-5 hover:border-primary/50 transition-colors">
+          <Card className="flex flex-col justify-between p-4 transition-colors hover:bg-muted/10">
             <div>
-              <div className="flex size-11 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 mb-3">
-                <FileDown className="size-6" />
+              <div className="mb-3 flex size-9 items-center justify-center bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                <FileDown className="size-5" />
               </div>
-              <h3 className="font-semibold text-base">PDF Statement</h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Printable financial summary report with header totals and statement ledger.
+              <h3 className="text-sm font-semibold">PDF Statement</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Printable financial summary report with header totals and
+                statement ledger.
               </p>
             </div>
             <Button
-              className="mt-5 w-full"
+              className="mt-4 w-full"
               variant="outline"
-              size="sm"
+              size="xs"
               onClick={handleExportPDF}
               disabled={loading || filteredTransactions.length === 0}
             >

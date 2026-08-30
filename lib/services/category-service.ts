@@ -24,7 +24,9 @@ function getCategoriesRef(userId: string) {
   return collection(db, "users", userId, "categories")
 }
 
-function sanitizeFirestoreData<T extends Record<string, any>>(obj: T): Record<string, any> {
+function sanitizeFirestoreData<T extends Record<string, any>>(
+  obj: T
+): Record<string, any> {
   const clean: Record<string, any> = {}
   for (const [key, value] of Object.entries(obj)) {
     if (value !== undefined) {
@@ -34,7 +36,9 @@ function sanitizeFirestoreData<T extends Record<string, any>>(obj: T): Record<st
   return clean
 }
 
-export async function initializeDefaultCategoriesIfEmpty(userId: string): Promise<void> {
+export async function initializeDefaultCategoriesIfEmpty(
+  userId: string
+): Promise<void> {
   const q = query(getCategoriesRef(userId))
   const snapshot = await getDocs(q)
   if (!snapshot.empty) return

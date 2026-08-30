@@ -22,7 +22,7 @@ export default function AuthLayout({
 
   if (loading) {
     return (
-      <div className="flex min-h-svh items-center justify-center">
+      <div className="flex min-h-svh items-center justify-center bg-background">
         <Skeleton className="h-8 w-32" />
       </div>
     )
@@ -33,12 +33,22 @@ export default function AuthLayout({
   }
 
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center bg-muted/40 p-4">
-      <div className="mb-8 flex items-center gap-2">
-        <Landmark className="text-primary" />
-        <span className="text-xl font-semibold tracking-tight">BankLog</span>
+    <div className="relative flex min-h-svh flex-col items-center justify-center bg-background p-4">
+      {/* Brand Header */}
+      <div className="z-10 mb-6 flex items-center gap-2.5">
+        <div className="flex size-8 items-center justify-center bg-primary text-primary-foreground">
+          <Landmark className="size-4" />
+        </div>
+        <div className="flex flex-col">
+          <span className="text-lg font-bold tracking-tight">BankLog</span>
+        </div>
       </div>
-      {children}
+
+      <div className="z-10 w-full max-w-sm">{children}</div>
+
+      <p className="z-10 mt-8 text-center text-xs text-muted-foreground">
+        Personal Finance Tracker • Cloud Synchronized
+      </p>
     </div>
   )
 }

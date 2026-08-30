@@ -4,7 +4,13 @@ import React, { useState, useEffect, useMemo } from "react"
 import Link from "next/link"
 import { useAuth } from "@/components/auth-provider"
 import { AppHeader } from "@/components/app-header"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -26,7 +32,17 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart"
-import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts"
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+} from "recharts"
 import {
   Landmark,
   ArrowDownLeft,
@@ -36,20 +52,33 @@ import {
   Plus,
   ChevronRight,
   PieChart as PieChartIcon,
-  Wallet,
+  TrendingUp,
+  CreditCard,
+  Layers,
 } from "lucide-react"
 
 const CATEGORY_PALETTE = [
-  "#2563eb", // blue
-  "#e11d48", // rose
-  "#059669", // emerald
-  "#d97706", // amber
-  "#7c3aed", // violet
-  "#0891b2", // cyan
-  "#ea580c", // orange
-  "#4f46e5", // indigo
-  "#64748b", // slate
+  "#2563eb",
+  "#e11d48",
+  "#059669",
+  "#d97706",
+  "#7c3aed",
+  "#0891b2",
+  "#ea580c",
+  "#4f46e5",
+  "#64748b",
 ]
+
+const areaChartConfig: ChartConfig = {
+  income: {
+    label: "Income",
+    color: "#059669",
+  },
+  expense: {
+    label: "Expense",
+    color: "#e11d48",
+  },
+}
 
 export default function DashboardPage() {
   const { user } = useAuth()
@@ -122,38 +151,83 @@ export default function DashboardPage() {
     }
   }, [user])
 
-  const activeAccounts = useMemo(() => accounts.filter((a) => a.isActive), [accounts])
+  const activeAccounts = useMemo(
+    () => accounts.filter((a) => a.isActive),
+    [accounts]
+  )
 
-  // Total balance across all active accounts
+  const accountMap = useMemo(() => {
+    const map = new Map<string, string>()
+    accounts.forEach((a) => map.set(a.id, a.name))
+    return map
+  }, [accounts])
+
+  // Total balance across active accounts
   const totalBalance = useMemo(() => {
     return activeAccounts.reduce((sum, a) => sum + (a.currentBalance || 0), 0)
   }, [activeAccounts])
 
   // Current Month calculations
-  const { currentMonthIncome, currentMonthExpense, currentMonthNet } = useMemo(() => {
-    const now = new Date()
-    const currentYear = now.getFullYear()
-    const currentMonth = now.getMonth()
+  const { currentMonthIncome, currentMonthExpense, currentMonthNet } =
+    useMemo(() => {
+      const now = new Date()
+      const currentYear = now.getFullYear()
+      const currentMonth = now.getMonth()
 
-    let inc = 0
-    let exp = 0
+      let inc = 0
+      let exp = 0
+
+      transactions.forEach((tx) => {
+        const txDate = new Date(tx.date)
+        if (
+          txDate.getFullYear() === currentYear &&
+          txDate.getMonth() === currentMonth
+        ) {
+          if (tx.type === "income") inc += tx.amount
+          else if (tx.type === "expense") exp += tx.amount
+        }
+      })
+
+      return {
+        currentMonthIncome: inc,
+        currentMonthExpense: exp,
+        currentMonthNet: inc - exp,
+      }
+    }, [transactions])
+
+  // 6-Month Cash Flow Trend for Area Chart (ui.shadcn.com/charts/area)
+  const cashFlowTrend = useMemo(() => {
+    const now = new Date()
+    const result: {
+      month: string
+      sortKey: string
+      income: number
+      expense: number
+    }[] = []
+
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+      const sortKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+      const monthLabel = d.toLocaleString("default", { month: "short" })
+      result.push({
+        month: monthLabel,
+        sortKey,
+        income: 0,
+        expense: 0,
+      })
+    }
 
     transactions.forEach((tx) => {
-      const txDate = new Date(tx.date)
-      if (
-        txDate.getFullYear() === currentYear &&
-        txDate.getMonth() === currentMonth
-      ) {
-        if (tx.type === "income") inc += tx.amount
-        else if (tx.type === "expense") exp += tx.amount
+      const d = new Date(tx.date)
+      const sortKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+      const found = result.find((r) => r.sortKey === sortKey)
+      if (found) {
+        if (tx.type === "income") found.income += tx.amount
+        else if (tx.type === "expense") found.expense += tx.amount
       }
     })
 
-    return {
-      currentMonthIncome: inc,
-      currentMonthExpense: exp,
-      currentMonthNet: inc - exp,
-    }
+    return result
   }, [transactions])
 
   // Category Expense Breakdown for Current Month
@@ -187,7 +261,7 @@ export default function DashboardPage() {
     return items
   }, [transactions])
 
-  const chartConfig = useMemo(() => {
+  const categoryChartConfig = useMemo(() => {
     const cfg: ChartConfig = {}
     categoryData.forEach((item) => {
       cfg[item.name] = {
@@ -214,14 +288,26 @@ export default function DashboardPage() {
 
   return (
     <>
-      <AppHeader title="Dashboard" />
+      <AppHeader
+        title="Dashboard"
+        action={
+          <Button
+            size="xs"
+            onClick={() => handleOpenAddTx("expense")}
+            className="hidden sm:inline-flex"
+          >
+            <Plus data-icon="inline-start" />
+            New Transaction
+          </Button>
+        }
+      />
       <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
         {/* Header & Quick Action Buttons */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">Financial Overview</h2>
+            <h2 className="text-2xl font-bold tracking-tight">Dashboard</h2>
             <p className="text-sm text-muted-foreground">
-              Summary of your net balances, monthly cash flow, and spending.
+              Overview of balances, cash flow trajectory, and recent activity.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -255,61 +341,82 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Top 4 Metrics Cards */}
+        {/* 4 Hero Stat Cards */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card className="bg-gradient-to-br from-card to-muted/40">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription className="text-xs font-medium">Total Balance</CardDescription>
-              <Landmark className="size-4 text-primary" />
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Total Net Balance
+              </CardTitle>
+              <Landmark className="size-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold tracking-tight">
-                {loading ? <Skeleton className="h-8 w-28" /> : formatCurrency(totalBalance)}
+              <div className="font-mono text-2xl font-bold tracking-tight tabular-nums">
+                {loading ? (
+                  <Skeleton className="h-8 w-28" />
+                ) : (
+                  formatCurrency(totalBalance)
+                )}
               </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Across {activeAccounts.length} active account{activeAccounts.length === 1 ? "" : "s"}
+              <p className="mt-1 text-xs text-muted-foreground">
+                Across {activeAccounts.length} active account
+                {activeAccounts.length === 1 ? "" : "s"}
               </p>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-emerald-500/5 border-emerald-500/20">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                This Month's Income
-              </CardDescription>
-              <ArrowDownLeft className="size-4 text-emerald-600" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
-                {loading ? <Skeleton className="h-8 w-24" /> : formatCurrency(currentMonthIncome)}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">Total earnings this month</p>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-rose-500/5 border-rose-500/20">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription className="text-xs font-medium text-rose-700 dark:text-rose-400">
-                This Month's Expenses
-              </CardDescription>
-              <ArrowUpRight className="size-4 text-rose-600" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tracking-tight text-rose-600 dark:text-rose-400">
-                {loading ? <Skeleton className="h-8 w-24" /> : formatCurrency(currentMonthExpense)}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">Total spending this month</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription className="text-xs font-medium">Monthly Net Change</CardDescription>
-              <Scale className="size-4 text-primary" />
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Income (This Month)
+              </CardTitle>
+              <ArrowDownLeft className="size-4 text-emerald-600" />
+            </CardHeader>
+            <CardContent>
+              <div className="font-mono text-2xl font-bold tracking-tight text-emerald-600 tabular-nums dark:text-emerald-400">
+                {loading ? (
+                  <Skeleton className="h-8 w-24" />
+                ) : (
+                  formatCurrency(currentMonthIncome)
+                )}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Earned this calendar month
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Expenses (This Month)
+              </CardTitle>
+              <ArrowUpRight className="size-4 text-rose-600" />
+            </CardHeader>
+            <CardContent>
+              <div className="font-mono text-2xl font-bold tracking-tight text-rose-600 tabular-nums dark:text-rose-400">
+                {loading ? (
+                  <Skeleton className="h-8 w-24" />
+                ) : (
+                  formatCurrency(currentMonthExpense)
+                )}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Spent this calendar month
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Net Monthly Savings
+              </CardTitle>
+              <Scale className="size-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
               <div
-                className={`text-2xl font-bold tracking-tight ${
+                className={`font-mono text-2xl font-bold tracking-tight tabular-nums ${
                   currentMonthNet >= 0
                     ? "text-emerald-600 dark:text-emerald-400"
                     : "text-rose-600 dark:text-rose-400"
@@ -321,157 +428,167 @@ export default function DashboardPage() {
                   `${currentMonthNet >= 0 ? "+" : ""}${formatCurrency(currentMonthNet)}`
                 )}
               </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                {currentMonthNet >= 0 ? "Net savings" : "Net deficit"} this month
+              <p className="mt-1 text-xs text-muted-foreground">
+                {currentMonthNet >= 0 ? "Surplus savings" : "Net deficit"} this
+                month
               </p>
             </CardContent>
           </Card>
         </div>
 
-        {/* Accounts Snapshot Row */}
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-semibold">Your Accounts</h3>
-            <Link
-              href="/accounts"
-              className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
-            >
-              Manage Accounts <ChevronRight className="size-3.5" />
-            </Link>
-          </div>
-
-          {loading ? (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-20 rounded-2xl" />
-              ))}
-            </div>
-          ) : activeAccounts.length === 0 ? (
-            <Card className="border-dashed p-6 text-center">
-              <p className="text-sm text-muted-foreground">No accounts created yet.</p>
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-3"
-                onClick={() => setAccDialogOpen(true)}
-              >
-                <Plus data-icon="inline-start" />
-                Add Your First Account
-              </Button>
-            </Card>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {activeAccounts.map((acc) => (
-                <Link key={acc.id} href="/accounts">
-                  <Card className="group p-4 transition-all hover:shadow-md hover:border-primary/50">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <AccountIcon icon={acc.icon} color={acc.color} className="size-4" />
-                        <div className="flex flex-col">
-                          <span className="font-semibold text-sm group-hover:underline">
-                            {acc.name}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {acc.providerName || acc.type}
-                            {acc.last4 ? ` •••• ${acc.last4}` : ""}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <span className="font-bold text-sm">
-                          {formatCurrency(acc.currentBalance, acc.currency)}
-                        </span>
-                      </div>
-                    </div>
-                  </Card>
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Dual Section: Recent Transactions & Spending by Category */}
-        <div className="grid gap-6 lg:grid-cols-2">
-          {/* Recent Transactions */}
-          <Card className="flex flex-col justify-between">
-            <CardHeader className="flex flex-row items-center justify-between pb-3">
+        {/* Charts Row: Cash Flow Trend & Spending Donut */}
+        <div className="grid gap-6 lg:grid-cols-7">
+          {/* 6-Month Cash Flow Interactive Area Chart (lg:col-span-4) */}
+          <Card className="flex flex-col justify-between lg:col-span-4">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
               <div>
-                <CardTitle className="text-base">Recent Transactions</CardTitle>
-                <CardDescription>Latest activity across accounts</CardDescription>
+                <CardTitle className="text-base">Cash Flow Trend</CardTitle>
+                <CardDescription>
+                  Income vs expenses over last 6 months
+                </CardDescription>
               </div>
-              <Link
-                href="/transactions"
-                className="text-xs font-medium text-primary hover:underline flex items-center gap-0.5"
-              >
-                View All <ChevronRight className="size-3.5" />
-              </Link>
+              <div className="flex items-center gap-3 text-xs">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <span className="inline-block size-2 bg-emerald-600" /> Income
+                </span>
+                <span className="flex items-center gap-1.5 font-medium">
+                  <span className="inline-block size-2 bg-rose-600" /> Expenses
+                </span>
+              </div>
             </CardHeader>
-            <CardContent className="flex flex-col gap-2.5">
+            <CardContent className="pt-4">
               {loading ? (
-                <div className="flex flex-col gap-2">
-                  {[1, 2, 3, 4].map((i) => (
-                    <Skeleton key={i} className="h-14 rounded-xl" />
-                  ))}
-                </div>
-              ) : recentTransactions.length === 0 ? (
-                <div className="flex flex-col items-center justify-center p-8 text-center bg-muted/20 rounded-2xl">
-                  <p className="text-xs text-muted-foreground">No transactions recorded yet.</p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="mt-3"
-                    onClick={() => handleOpenAddTx("expense")}
-                  >
-                    Record First Transaction
-                  </Button>
-                </div>
+                <Skeleton className="h-64 w-full" />
               ) : (
-                recentTransactions.map((tx) => (
-                  <TransactionRow
-                    key={tx.id}
-                    transaction={tx}
-                    onEdit={(t) => {
-                      setTxToEdit(t)
-                      setTxDialogOpen(true)
-                    }}
-                    onDelete={(t) => {
-                      setTxToDelete(t)
-                      setTxDeleteOpen(true)
-                    }}
-                  />
-                ))
+                <ChartContainer
+                  config={areaChartConfig}
+                  className="h-64 w-full"
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart
+                      data={cashFlowTrend}
+                      margin={{ top: 10, right: 10, left: 10, bottom: 0 }}
+                    >
+                      <defs>
+                        <linearGradient
+                          id="fillIncome"
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <stop
+                            offset="5%"
+                            stopColor="#059669"
+                            stopOpacity={0.4}
+                          />
+                          <stop
+                            offset="95%"
+                            stopColor="#059669"
+                            stopOpacity={0.0}
+                          />
+                        </linearGradient>
+                        <linearGradient
+                          id="fillExpense"
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <stop
+                            offset="5%"
+                            stopColor="#e11d48"
+                            stopOpacity={0.4}
+                          />
+                          <stop
+                            offset="95%"
+                            stopColor="#e11d48"
+                            stopOpacity={0.0}
+                          />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        vertical={false}
+                        opacity={0.2}
+                      />
+                      <XAxis
+                        dataKey="month"
+                        tickLine={false}
+                        axisLine={false}
+                        tick={{ fontSize: 11 }}
+                      />
+                      <YAxis
+                        tickLine={false}
+                        axisLine={false}
+                        tick={{ fontSize: 10 }}
+                        tickFormatter={(val) =>
+                          `₹${val >= 1000 ? `${(val / 1000).toFixed(0)}k` : val}`
+                        }
+                      />
+                      <ChartTooltip
+                        content={
+                          <ChartTooltipContent
+                            formatter={(val) => formatCurrency(Number(val))}
+                          />
+                        }
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="income"
+                        stroke="#059669"
+                        strokeWidth={2}
+                        fillOpacity={1}
+                        fill="url(#fillIncome)"
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="expense"
+                        stroke="#e11d48"
+                        strokeWidth={2}
+                        fillOpacity={1}
+                        fill="url(#fillExpense)"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </ChartContainer>
               )}
             </CardContent>
           </Card>
 
-          {/* Spending by Category Chart */}
-          <Card className="flex flex-col justify-between">
-            <CardHeader className="flex flex-row items-center justify-between pb-3">
+          {/* Spending by Category Donut Chart (lg:col-span-3) */}
+          <Card className="flex flex-col justify-between lg:col-span-3">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
               <div>
-                <CardTitle className="text-base">This Month's Spending</CardTitle>
+                <CardTitle className="text-base">
+                  This Month's Spending
+                </CardTitle>
                 <CardDescription>Expenses grouped by category</CardDescription>
               </div>
               <Link
                 href="/reports"
-                className="text-xs font-medium text-primary hover:underline flex items-center gap-0.5"
+                className="flex items-center gap-0.5 text-xs font-medium text-primary hover:underline"
               >
-                Full Reports <ChevronRight className="size-3.5" />
+                Reports <ChevronRight className="size-3.5" />
               </Link>
             </CardHeader>
-            <CardContent className="flex flex-col items-center justify-center">
+            <CardContent className="flex flex-col items-center justify-center pt-2">
               {loading ? (
-                <Skeleton className="size-56 rounded-full my-4" />
+                <Skeleton className="my-2 size-52 rounded-full" />
               ) : categoryData.length === 0 ? (
-                <div className="flex flex-col items-center justify-center p-12 text-center bg-muted/20 rounded-2xl w-full">
-                  <PieChartIcon className="size-8 text-muted-foreground mb-2" />
+                <div className="flex w-full flex-col items-center justify-center bg-muted/20 p-10 text-center">
+                  <PieChartIcon className="mb-2 size-8 text-muted-foreground" />
                   <p className="text-xs text-muted-foreground">
                     No expense data recorded for this month.
                   </p>
                 </div>
               ) : (
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-6 w-full py-2">
-                  <div className="size-48 shrink-0">
-                    <ChartContainer config={chartConfig} className="size-full">
+                <div className="flex w-full flex-col items-center justify-center gap-4 sm:flex-row">
+                  <div className="size-44 shrink-0">
+                    <ChartContainer
+                      config={categoryChartConfig}
+                      className="size-full"
+                    >
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
                           <ChartTooltip
@@ -486,8 +603,8 @@ export default function DashboardPage() {
                             data={categoryData}
                             dataKey="value"
                             nameKey="name"
-                            innerRadius={50}
-                            outerRadius={75}
+                            innerRadius={48}
+                            outerRadius={70}
                             paddingAngle={3}
                           >
                             {categoryData.map((entry, index) => (
@@ -499,9 +616,9 @@ export default function DashboardPage() {
                     </ChartContainer>
                   </div>
 
-                  {/* Legend breakdown list */}
-                  <div className="flex flex-col gap-2 flex-1 w-full max-h-48 overflow-y-auto pr-1">
-                    {categoryData.slice(0, 6).map((item) => {
+                  {/* Legend list */}
+                  <div className="flex max-h-44 w-full flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
+                    {categoryData.slice(0, 5).map((item) => {
                       const pct =
                         currentMonthExpense > 0
                           ? Math.round((item.value / currentMonthExpense) * 100)
@@ -509,18 +626,22 @@ export default function DashboardPage() {
                       return (
                         <div
                           key={item.name}
-                          className="flex items-center justify-between text-xs"
+                          className="flex items-center justify-between border-b border-border/30 py-0.5 text-xs last:border-b-0"
                         >
-                          <div className="flex items-center gap-2 min-w-0">
+                          <div className="flex min-w-0 items-center gap-2">
                             <span
-                              className="size-2.5 rounded-full shrink-0"
+                              className="size-2 shrink-0"
                               style={{ backgroundColor: item.color }}
                             />
-                            <span className="truncate font-medium">{item.name}</span>
+                            <span className="truncate font-medium">
+                              {item.name}
+                            </span>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-muted-foreground">{pct}%</span>
-                            <span className="font-semibold">
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-muted-foreground">
+                              {pct}%
+                            </span>
+                            <span className="font-mono font-semibold tabular-nums">
                               {formatCurrency(item.value)}
                             </span>
                           </div>
@@ -529,6 +650,185 @@ export default function DashboardPage() {
                     })}
                   </div>
                 </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Dual Bottom Section: Accounts Overview & Recent Transactions */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* Accounts Snapshot */}
+          <Card className="flex flex-col justify-between">
+            <CardHeader className="flex flex-row items-center justify-between border-b pb-3">
+              <div>
+                <CardTitle className="text-base">Accounts</CardTitle>
+                <CardDescription>Your active liquid balances</CardDescription>
+              </div>
+              <Link
+                href="/accounts"
+                className="flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              >
+                Manage <ChevronRight className="size-3.5" />
+              </Link>
+            </CardHeader>
+            <CardContent className="divide-y divide-border/50 p-0">
+              {loading ? (
+                <div className="flex flex-col gap-3 p-4">
+                  {[1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-12 w-full" />
+                  ))}
+                </div>
+              ) : activeAccounts.length === 0 ? (
+                <div className="p-8 text-center">
+                  <p className="text-xs text-muted-foreground">
+                    No accounts created yet.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    className="mt-3"
+                    onClick={() => setAccDialogOpen(true)}
+                  >
+                    Add Account
+                  </Button>
+                </div>
+              ) : (
+                activeAccounts.map((acc) => (
+                  <Link
+                    key={acc.id}
+                    href="/accounts"
+                    className="flex items-center justify-between p-3.5 px-4 transition-colors hover:bg-muted/40"
+                  >
+                    <div className="flex items-center gap-3">
+                      <AccountIcon
+                        icon={acc.icon}
+                        color={acc.color}
+                        className="size-4"
+                      />
+                      <div className="flex flex-col">
+                        <span className="text-sm leading-tight font-semibold">
+                          {acc.name}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {acc.providerName || acc.type.toUpperCase()}
+                          {acc.last4 ? ` •••• ${acc.last4}` : ""}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-right font-mono text-sm font-bold tabular-nums">
+                      {formatCurrency(acc.currentBalance, acc.currency)}
+                    </div>
+                  </Link>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Recent Transactions */}
+          <Card className="flex flex-col justify-between">
+            <CardHeader className="flex flex-row items-center justify-between border-b pb-3">
+              <div>
+                <CardTitle className="text-base">Recent Activity</CardTitle>
+                <CardDescription>Latest transactions recorded</CardDescription>
+              </div>
+              <Link
+                href="/transactions"
+                className="flex items-center gap-0.5 text-xs font-medium text-primary hover:underline"
+              >
+                View All <ChevronRight className="size-3.5" />
+              </Link>
+            </CardHeader>
+            <CardContent className="divide-y divide-border/50 p-0">
+              {loading ? (
+                <div className="flex flex-col gap-3 p-4">
+                  {[1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-12 w-full" />
+                  ))}
+                </div>
+              ) : recentTransactions.length === 0 ? (
+                <div className="p-8 text-center">
+                  <p className="text-xs text-muted-foreground">
+                    No transactions recorded yet.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    className="mt-3"
+                    onClick={() => handleOpenAddTx("expense")}
+                  >
+                    Record First Transaction
+                  </Button>
+                </div>
+              ) : (
+                recentTransactions.map((tx) => {
+                  const accountDisplayName =
+                    tx.type === "transfer"
+                      ? `${(tx.fromAccountId && accountMap.get(tx.fromAccountId)) || tx.fromAccountName || "Account"} → ${(tx.toAccountId && accountMap.get(tx.toAccountId)) || tx.toAccountName || "Account"}`
+                      : (tx.accountId && accountMap.get(tx.accountId)) ||
+                        tx.accountName ||
+                        "Account"
+
+                  return (
+                    <div
+                      key={tx.id}
+                      className="flex items-center justify-between p-3 px-4 transition-colors hover:bg-muted/40"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div
+                          className={`flex size-8 shrink-0 items-center justify-center ${
+                            tx.type === "income"
+                              ? "bg-emerald-500/10 text-emerald-600"
+                              : tx.type === "expense"
+                                ? "bg-rose-500/10 text-rose-600"
+                                : "bg-blue-500/10 text-blue-600"
+                          }`}
+                        >
+                          {tx.type === "income" ? (
+                            <ArrowDownLeft className="size-4" />
+                          ) : tx.type === "expense" ? (
+                            <ArrowUpRight className="size-4" />
+                          ) : (
+                            <ArrowLeftRight className="size-4" />
+                          )}
+                        </div>
+                        <div className="flex min-w-0 flex-col">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-semibold">
+                              {tx.description}
+                            </span>
+                            {tx.category && (
+                              <Badge
+                                variant="outline"
+                                className="h-3.5 shrink-0 px-1 py-0 text-[9px]"
+                              >
+                                {tx.category}
+                              </Badge>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-muted-foreground">
+                            {formatDate(tx.date)} • {accountDisplayName}
+                          </span>
+                        </div>
+                      </div>
+                      <div
+                        className={`shrink-0 text-right font-mono text-xs font-bold tabular-nums ${
+                          tx.type === "income"
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : tx.type === "expense"
+                              ? "text-rose-600 dark:text-rose-400"
+                              : ""
+                        }`}
+                      >
+                        {tx.type === "income"
+                          ? "+"
+                          : tx.type === "expense"
+                            ? "-"
+                            : ""}
+                        {formatCurrency(tx.amount)}
+                      </div>
+                    </div>
+                  )
+                })
               )}
             </CardContent>
           </Card>

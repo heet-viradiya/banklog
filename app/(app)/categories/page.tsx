@@ -3,11 +3,27 @@
 import React, { useState, useEffect } from "react"
 import { useAuth } from "@/components/auth-provider"
 import { AppHeader } from "@/components/app-header"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import {
   subscribeToCategories,
   toggleCategoryStatus,
@@ -25,7 +41,6 @@ import {
   Search,
   CheckCircle2,
   Ban,
-  Tags,
 } from "lucide-react"
 
 export default function CategoriesPage() {
@@ -37,7 +52,14 @@ export default function CategoriesPage() {
   // Dialog States
   const [formOpen, setFormOpen] = useState(false)
   const [categoryToEdit, setCategoryToEdit] = useState<Category | null>(null)
-  const [defaultCategoryType, setDefaultCategoryType] = useState<CategoryType>("expense")
+  const [defaultCategoryType, setDefaultCategoryType] =
+    useState<CategoryType>("expense")
+
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(
+    null
+  )
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     if (!user) return
@@ -58,11 +80,16 @@ export default function CategoriesPage() {
     return () => unsubscribe()
   }, [user])
 
-  const filteredCategories = categories.filter((c) =>
-    c.name.toLowerCase().includes(searchQuery.toLowerCase().trim())
-  )
+  const filteredCategories = categories.filter((c) => {
+    if (searchQuery.trim()) {
+      return c.name.toLowerCase().includes(searchQuery.toLowerCase())
+    }
+    return true
+  })
 
-  const expenseCategories = filteredCategories.filter((c) => c.type === "expense")
+  const expenseCategories = filteredCategories.filter(
+    (c) => c.type === "expense"
+  )
   const incomeCategories = filteredCategories.filter((c) => c.type === "income")
 
   const handleOpenAdd = (type: CategoryType = "expense") => {
@@ -89,26 +116,48 @@ export default function CategoriesPage() {
     }
   }
 
-  const handleDelete = async (category: Category) => {
-    if (!user) return
+  const handleDeletePrompt = (category: Category) => {
+    setCategoryToDelete(category)
+    setDeleteOpen(true)
+  }
+
+  const handleDeleteConfirm = async () => {
+    if (!user || !categoryToDelete) return
+    setDeleting(true)
     try {
-      await deleteCategory(user.uid, category.id)
-      toast.success(`"${category.name}" deleted`)
+      await deleteCategory(user.uid, categoryToDelete.id)
+      toast.success(`"${categoryToDelete.name}" deleted`)
+      setDeleteOpen(false)
+      setCategoryToDelete(null)
     } catch (err: any) {
       toast.error(err.message || "Failed to delete category")
+    } finally {
+      setDeleting(false)
     }
   }
 
   return (
     <>
-      <AppHeader title="Categories" />
+      <AppHeader
+        title="Categories"
+        action={
+          <Button
+            size="xs"
+            onClick={() => handleOpenAdd("expense")}
+            className="hidden sm:inline-flex"
+          >
+            <Plus data-icon="inline-start" />
+            Add Category
+          </Button>
+        }
+      />
       <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
         {/* Header & Quick Action */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-2xl font-bold tracking-tight">Categories</h2>
             <p className="text-sm text-muted-foreground">
-              Organize income and expenses with default and custom categories.
+              Configure system defaults and custom transaction categories.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -135,7 +184,7 @@ export default function CategoriesPage() {
 
         {/* Search */}
         <div className="relative max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             placeholder="Search categories..."
             className="pl-9"
@@ -144,220 +193,260 @@ export default function CategoriesPage() {
           />
         </div>
 
-        {/* Categories Dual Grid */}
-        {loading ? (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Card className="p-6">
-              <Skeleton className="h-6 w-32 mb-4" />
-              <div className="flex flex-col gap-2">
-                {[1, 2, 3, 4].map((i) => (
-                  <Skeleton key={i} className="h-10 w-full rounded-xl" />
-                ))}
-              </div>
-            </Card>
-            <Card className="p-6">
-              <Skeleton className="h-6 w-32 mb-4" />
-              <div className="flex flex-col gap-2">
-                {[1, 2, 3, 4].map((i) => (
-                  <Skeleton key={i} className="h-10 w-full rounded-xl" />
-                ))}
-              </div>
-            </Card>
-          </div>
-        ) : (
-          <div className="grid gap-6 lg:grid-cols-2">
-            {/* Expense Categories */}
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-3">
+        {/* Split Section: Expense & Income Categories */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* Expense Categories Card */}
+          <Card className="flex flex-col">
+            <CardHeader className="border-b pb-3">
+              <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="flex size-8 items-center justify-center rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                    <ArrowUpRight className="size-4" />
-                  </div>
+                  <ArrowUpRight className="size-4 text-rose-600" />
                   <div>
-                    <CardTitle className="text-base">Expense Categories</CardTitle>
+                    <CardTitle className="text-sm font-semibold">
+                      Expense Categories
+                    </CardTitle>
                     <CardDescription>
-                      {expenseCategories.filter((c) => c.isActive).length} Active •{" "}
-                      {expenseCategories.filter((c) => !c.isActive).length} Disabled
+                      {expenseCategories.length} categories available
                     </CardDescription>
                   </div>
                 </div>
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="xs"
                   onClick={() => handleOpenAdd("expense")}
                 >
-                  <Plus className="size-3.5" />
-                  Add
+                  <Plus data-icon="inline-start" /> Add
                 </Button>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2">
-                {expenseCategories.length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-4 text-center">
-                    No expense categories match your search.
-                  </p>
-                ) : (
-                  expenseCategories.map((cat) => (
+              </div>
+            </CardHeader>
+            <CardContent className="flex-1 p-3">
+              {loading ? (
+                <div className="flex flex-col gap-2">
+                  {[1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-8 w-full" />
+                  ))}
+                </div>
+              ) : expenseCategories.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  No expense categories found.
+                </p>
+              ) : (
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  {expenseCategories.map((cat) => (
                     <div
                       key={cat.id}
-                      className={`flex items-center justify-between rounded-xl border p-2.5 transition-colors ${
-                        !cat.isActive ? "bg-muted/40 opacity-60" : "bg-card"
+                      className={`flex items-center justify-between border border-border/40 p-2 transition-colors ${
+                        !cat.isActive
+                          ? "bg-muted/20 opacity-50"
+                          : "hover:bg-muted/30"
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-medium text-sm truncate">{cat.name}</span>
-                        {!cat.isActive && (
-                          <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">
-                            Disabled
-                          </Badge>
-                        )}
-                        {!cat.isDefault && (
-                          <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">
-                            Custom
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="size-2 shrink-0 bg-rose-500" />
+                        <span className="truncate text-xs font-medium">
+                          {cat.name}
+                        </span>
+                        {cat.isDefault && (
+                          <Badge
+                            variant="outline"
+                            className="h-3.5 px-1 py-0 text-[9px]"
+                          >
+                            Default
                           </Badge>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex shrink-0 items-center gap-0.5">
                         <Button
                           variant="ghost"
                           size="icon-xs"
-                          title={cat.isActive ? "Disable category" : "Enable category"}
                           onClick={() => handleToggle(cat)}
+                          title={
+                            cat.isActive
+                              ? "Disable category"
+                              : "Enable category"
+                          }
                         >
                           {cat.isActive ? (
-                            <CheckCircle2 className="size-3.5 text-emerald-600" />
+                            <CheckCircle2 className="size-3 text-emerald-600" />
                           ) : (
-                            <Ban className="size-3.5 text-muted-foreground" />
+                            <Ban className="size-3 text-muted-foreground" />
                           )}
                         </Button>
                         <Button
                           variant="ghost"
                           size="icon-xs"
-                          title="Rename"
                           onClick={() => handleEdit(cat)}
+                          title="Rename/Edit"
                         >
-                          <Pencil className="size-3.5" />
+                          <Pencil className="size-3" />
                         </Button>
                         {!cat.isDefault && (
                           <Button
                             variant="ghost"
                             size="icon-xs"
-                            title="Delete"
-                            onClick={() => handleDelete(cat)}
+                            onClick={() => handleDeletePrompt(cat)}
                             className="text-destructive hover:text-destructive"
+                            title="Delete"
                           >
-                            <Trash2 className="size-3.5" />
+                            <Trash2 className="size-3" />
                           </Button>
                         )}
                       </div>
                     </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
-            {/* Income Categories */}
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-3">
+          {/* Income Categories Card */}
+          <Card className="flex flex-col">
+            <CardHeader className="border-b pb-3">
+              <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                    <ArrowDownLeft className="size-4" />
-                  </div>
+                  <ArrowDownLeft className="size-4 text-emerald-600" />
                   <div>
-                    <CardTitle className="text-base">Income Categories</CardTitle>
+                    <CardTitle className="text-sm font-semibold">
+                      Income Categories
+                    </CardTitle>
                     <CardDescription>
-                      {incomeCategories.filter((c) => c.isActive).length} Active •{" "}
-                      {incomeCategories.filter((c) => !c.isActive).length} Disabled
+                      {incomeCategories.length} categories available
                     </CardDescription>
                   </div>
                 </div>
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="xs"
                   onClick={() => handleOpenAdd("income")}
                 >
-                  <Plus className="size-3.5" />
-                  Add
+                  <Plus data-icon="inline-start" /> Add
                 </Button>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2">
-                {incomeCategories.length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-4 text-center">
-                    No income categories match your search.
-                  </p>
-                ) : (
-                  incomeCategories.map((cat) => (
+              </div>
+            </CardHeader>
+            <CardContent className="flex-1 p-3">
+              {loading ? (
+                <div className="flex flex-col gap-2">
+                  {[1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-8 w-full" />
+                  ))}
+                </div>
+              ) : incomeCategories.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  No income categories found.
+                </p>
+              ) : (
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  {incomeCategories.map((cat) => (
                     <div
                       key={cat.id}
-                      className={`flex items-center justify-between rounded-xl border p-2.5 transition-colors ${
-                        !cat.isActive ? "bg-muted/40 opacity-60" : "bg-card"
+                      className={`flex items-center justify-between border border-border/40 p-2 transition-colors ${
+                        !cat.isActive
+                          ? "bg-muted/20 opacity-50"
+                          : "hover:bg-muted/30"
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-medium text-sm truncate">{cat.name}</span>
-                        {!cat.isActive && (
-                          <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">
-                            Disabled
-                          </Badge>
-                        )}
-                        {!cat.isDefault && (
-                          <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">
-                            Custom
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="size-2 shrink-0 bg-emerald-500" />
+                        <span className="truncate text-xs font-medium">
+                          {cat.name}
+                        </span>
+                        {cat.isDefault && (
+                          <Badge
+                            variant="outline"
+                            className="h-3.5 px-1 py-0 text-[9px]"
+                          >
+                            Default
                           </Badge>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex shrink-0 items-center gap-0.5">
                         <Button
                           variant="ghost"
                           size="icon-xs"
-                          title={cat.isActive ? "Disable category" : "Enable category"}
                           onClick={() => handleToggle(cat)}
+                          title={
+                            cat.isActive
+                              ? "Disable category"
+                              : "Enable category"
+                          }
                         >
                           {cat.isActive ? (
-                            <CheckCircle2 className="size-3.5 text-emerald-600" />
+                            <CheckCircle2 className="size-3 text-emerald-600" />
                           ) : (
-                            <Ban className="size-3.5 text-muted-foreground" />
+                            <Ban className="size-3 text-muted-foreground" />
                           )}
                         </Button>
                         <Button
                           variant="ghost"
                           size="icon-xs"
-                          title="Rename"
                           onClick={() => handleEdit(cat)}
+                          title="Rename/Edit"
                         >
-                          <Pencil className="size-3.5" />
+                          <Pencil className="size-3" />
                         </Button>
                         {!cat.isDefault && (
                           <Button
                             variant="ghost"
                             size="icon-xs"
-                            title="Delete"
-                            onClick={() => handleDelete(cat)}
+                            onClick={() => handleDeletePrompt(cat)}
                             className="text-destructive hover:text-destructive"
+                            title="Delete"
                           >
-                            <Trash2 className="size-3.5" />
+                            <Trash2 className="size-3" />
                           </Button>
                         )}
                       </div>
                     </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        )}
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
 
-      {/* Category Form Dialog */}
+      {/* Form Dialog */}
       {user && (
-        <CategoryFormDialog
-          open={formOpen}
-          onOpenChange={setFormOpen}
-          userId={user.uid}
-          categoryToEdit={categoryToEdit}
-          defaultType={defaultCategoryType}
-        />
+        <>
+          <CategoryFormDialog
+            open={formOpen}
+            onOpenChange={setFormOpen}
+            userId={user.uid}
+            categoryToEdit={categoryToEdit}
+            defaultType={defaultCategoryType}
+          />
+
+          <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete Category</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Are you sure you want to delete category{" "}
+                  <span className="font-semibold text-foreground">
+                    "{categoryToDelete?.name}"
+                  </span>
+                  ? This will remove the custom category from your selection
+                  list. Existing transactions using this category will retain
+                  their history.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deleting}>
+                  Cancel
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleDeleteConfirm}
+                  disabled={deleting}
+                  className="text-destructive-foreground bg-destructive hover:bg-destructive/90"
+                >
+                  {deleting ? "Deleting..." : "Delete Category"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
       )}
     </>
   )

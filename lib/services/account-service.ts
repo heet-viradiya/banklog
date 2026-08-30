@@ -12,7 +12,11 @@ import {
   where,
 } from "firebase/firestore"
 import { db } from "@/lib/firebase"
-import { Account, CreateAccountInput, UpdateAccountInput } from "@/types/account"
+import {
+  Account,
+  CreateAccountInput,
+  UpdateAccountInput,
+} from "@/types/account"
 
 export const ACCOUNT_ICONS = [
   { id: "landmark", label: "Bank" },
@@ -40,7 +44,9 @@ function getAccountsRef(userId: string) {
   return collection(db, "users", userId, "accounts")
 }
 
-function sanitizeFirestoreData<T extends Record<string, any>>(obj: T): Record<string, any> {
+function sanitizeFirestoreData<T extends Record<string, any>>(
+  obj: T
+): Record<string, any> {
   const clean: Record<string, any> = {}
   for (const [key, value] of Object.entries(obj)) {
     if (value !== undefined) {
@@ -69,7 +75,8 @@ export function subscribeToAccounts(
           type: data.type ?? "bank",
           last4: data.last4 ?? "",
           openingBalance: Number(data.openingBalance) || 0,
-          currentBalance: Number(data.currentBalance ?? data.openingBalance) || 0,
+          currentBalance:
+            Number(data.currentBalance ?? data.openingBalance) || 0,
           currency: data.currency ?? "INR",
           icon: data.icon ?? "landmark",
           color: data.color ?? "#2563eb",

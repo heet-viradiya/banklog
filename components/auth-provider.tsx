@@ -60,7 +60,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext value={{ user, loading, signIn, signUp, signInWithGoogle, resetPassword, signOut }}>
+    <AuthContext
+      value={{
+        user,
+        loading,
+        signIn,
+        signUp,
+        signInWithGoogle,
+        resetPassword,
+        signOut,
+      }}
+    >
       {children}
     </AuthContext>
   )

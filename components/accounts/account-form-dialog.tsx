@@ -67,7 +67,7 @@ export function AccountFormDialog({
       setIcon(accountToEdit.icon || "landmark")
       setColor(accountToEdit.color || "#2563eb")
       setNotes(accountToEdit.notes || "")
-      setIsActive(accountToEdit.isActive !== false)
+      setIsActive(accountToEdit.isActive ?? true)
     } else {
       setName("")
       setProviderName("")
@@ -79,10 +79,16 @@ export function AccountFormDialog({
         defaultType === "bank"
           ? "landmark"
           : defaultType === "cash"
-          ? "coins"
-          : "smartphone"
+            ? "wallet"
+            : "smartphone"
       )
-      setColor("#2563eb")
+      setColor(
+        defaultType === "bank"
+          ? "#2563eb"
+          : defaultType === "cash"
+            ? "#059669"
+            : "#7c3aed"
+      )
       setNotes("")
       setIsActive(true)
     }
@@ -91,14 +97,22 @@ export function AccountFormDialog({
   const handleTypeChange = (newType: AccountType) => {
     setType(newType)
     if (!accountToEdit) {
-      if (newType === "bank") setIcon("landmark")
-      else if (newType === "cash") setIcon("coins")
-      else if (newType === "upi_wallet") setIcon("smartphone")
+      if (newType === "bank") {
+        setIcon("landmark")
+        setColor("#2563eb")
+      } else if (newType === "cash") {
+        setIcon("wallet")
+        setColor("#059669")
+      } else {
+        setIcon("smartphone")
+        setColor("#7c3aed")
+      }
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+
     if (!name.trim()) {
       toast.error("Please enter an account name")
       return
@@ -106,12 +120,7 @@ export function AccountFormDialog({
 
     const numOpeningBalance = parseFloat(openingBalance)
     if (isNaN(numOpeningBalance)) {
-      toast.error("Please enter a valid opening balance")
-      return
-    }
-
-    if (last4 && last4.length > 4) {
-      toast.error("Last 4 digits cannot exceed 4 characters")
+      toast.error("Please enter a valid numeric opening balance")
       return
     }
 
@@ -123,7 +132,6 @@ export function AccountFormDialog({
           providerName: providerName.trim(),
           type,
           last4: last4.trim(),
-          openingBalance: numOpeningBalance,
           currency: currency.trim() || "INR",
           icon,
           color,
@@ -158,28 +166,30 @@ export function AccountFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Account" : "Add Account"}</DialogTitle>
+          <DialogTitle>
+            {isEditing ? "Edit Account" : "Add Account"}
+          </DialogTitle>
           <DialogDescription>
             {isEditing
               ? "Update your account details and preferences."
-              : "Create a new financial account to track balances and transactions."}
+              : "Create a new financial account to track balances."}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 py-2">
           {/* Account Type Selector */}
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <Label>Account Type</Label>
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => handleTypeChange("bank")}
-                className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-xs font-medium transition-all ${
+                className={`flex flex-col items-center justify-center gap-1 border p-2.5 text-xs font-medium transition-all ${
                   type === "bank"
-                    ? "border-primary bg-primary/5 text-primary ring-2 ring-primary/20"
-                    : "border-border hover:bg-muted/50 text-muted-foreground"
+                    ? "border-primary bg-primary/10 text-primary ring-1 ring-primary"
+                    : "border-border text-muted-foreground hover:bg-muted/50"
                 }`}
               >
                 <Landmark className="size-4" />
@@ -188,10 +198,10 @@ export function AccountFormDialog({
               <button
                 type="button"
                 onClick={() => handleTypeChange("cash")}
-                className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-xs font-medium transition-all ${
+                className={`flex flex-col items-center justify-center gap-1 border p-2.5 text-xs font-medium transition-all ${
                   type === "cash"
-                    ? "border-primary bg-primary/5 text-primary ring-2 ring-primary/20"
-                    : "border-border hover:bg-muted/50 text-muted-foreground"
+                    ? "border-primary bg-primary/10 text-primary ring-1 ring-primary"
+                    : "border-border text-muted-foreground hover:bg-muted/50"
                 }`}
               >
                 <Wallet className="size-4" />
@@ -200,194 +210,188 @@ export function AccountFormDialog({
               <button
                 type="button"
                 onClick={() => handleTypeChange("upi_wallet")}
-                className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-xs font-medium transition-all ${
+                className={`flex flex-col items-center justify-center gap-1 border p-2.5 text-xs font-medium transition-all ${
                   type === "upi_wallet"
-                    ? "border-primary bg-primary/5 text-primary ring-2 ring-primary/20"
-                    : "border-border hover:bg-muted/50 text-muted-foreground"
+                    ? "border-primary bg-primary/10 text-primary ring-1 ring-primary"
+                    : "border-border text-muted-foreground hover:bg-muted/50"
                 }`}
               >
                 <Smartphone className="size-4" />
-                <span>UPI / Wallet</span>
+                <span>UPI/Wallet</span>
               </button>
             </div>
           </div>
 
           {/* Account Name */}
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="account-name">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="acc-name">
               Account Name <span className="text-destructive">*</span>
             </Label>
             <Input
-              id="account-name"
+              id="acc-name"
               placeholder={
                 type === "bank"
-                  ? "e.g. Salary Account"
+                  ? "e.g. HDFC Salary Account"
                   : type === "cash"
-                  ? "e.g. Physical Cash / Petty Cash"
-                  : "e.g. Google Pay / Paytm Wallet"
+                    ? "e.g. Physical Wallet, Emergency Cash"
+                    : "e.g. Google Pay, Paytm, Amazon Pay"
               }
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
+              autoFocus
             />
           </div>
 
-          {/* Bank / Provider Name & Last 4 Digits */}
+          {/* Provider / Institution Name */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="provider-name">
-                {type === "bank"
-                  ? "Bank Name"
-                  : type === "cash"
-                  ? "Location / Tag (Optional)"
-                  : "Provider (e.g. GPay, Paytm)"}
-              </Label>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="acc-provider">Institution / Provider</Label>
               <Input
-                id="provider-name"
+                id="acc-provider"
                 placeholder={
                   type === "bank"
                     ? "e.g. HDFC Bank, SBI"
                     : type === "cash"
-                    ? "e.g. Home Wallet"
-                    : "e.g. PhonePe"
+                      ? "e.g. Cash in Hand"
+                      : "e.g. GPay, PhonePe"
                 }
                 value={providerName}
                 onChange={(e) => setProviderName(e.target.value)}
               />
             </div>
 
-            {type === "bank" && (
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="last4">Last 4 Digits (Optional)</Label>
+            {/* Last 4 digits */}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="acc-last4">Last 4 Digits</Label>
+              <Input
+                id="acc-last4"
+                placeholder="e.g. 4821"
+                maxLength={4}
+                value={last4}
+                onChange={(e) => setLast4(e.target.value.replace(/\D/g, ""))}
+              />
+            </div>
+          </div>
+
+          {/* Opening Balance (only when creating) */}
+          {!isEditing && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="acc-opening-bal">
+                  Opening Balance <span className="text-destructive">*</span>
+                </Label>
                 <Input
-                  id="last4"
-                  maxLength={4}
-                  placeholder="e.g. 5821"
-                  value={last4}
-                  onChange={(e) => setLast4(e.target.value.replace(/\D/g, ""))}
+                  id="acc-opening-bal"
+                  type="number"
+                  step="any"
+                  placeholder="0.00"
+                  value={openingBalance}
+                  onChange={(e) => setOpeningBalance(e.target.value)}
+                  required
                 />
               </div>
-            )}
-          </div>
 
-          {/* Opening Balance & Currency */}
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="acc-currency">Currency</Label>
+                <Input
+                  id="acc-currency"
+                  placeholder="INR"
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Color & Icon Picker */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="opening-balance">
-                Opening Balance <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id="opening-balance"
-                type="number"
-                step="any"
-                placeholder="0.00"
-                value={openingBalance}
-                onChange={(e) => setOpeningBalance(e.target.value)}
-                required
-              />
+            {/* Color */}
+            <div className="flex flex-col gap-1.5">
+              <Label>Accent Color</Label>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {ACCOUNT_COLORS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setColor(c.id)}
+                    title={c.name}
+                    className={`size-6 border transition-transform ${
+                      color === c.id ? "scale-110 ring-2 ring-foreground" : ""
+                    }`}
+                    style={{ backgroundColor: c.id }}
+                  />
+                ))}
+              </div>
             </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="currency">Currency</Label>
-              <Input
-                id="currency"
-                placeholder="INR"
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-              />
-            </div>
-          </div>
 
-          {/* Icon & Color Selection */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
+            {/* Icon */}
+            <div className="flex flex-col gap-1.5">
               <Label>Icon</Label>
-              <div className="grid grid-cols-4 gap-1.5">
-                {ACCOUNT_ICONS.map((item) => {
-                  const IconComp = getAccountIconComponent(item.id)
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {ACCOUNT_ICONS.map((ic) => {
+                  const IconComp = getAccountIconComponent(ic.id)
                   return (
                     <button
-                      key={item.id}
+                      key={ic.id}
                       type="button"
-                      title={item.label}
-                      onClick={() => setIcon(item.id)}
-                      className={`flex size-9 items-center justify-center rounded-lg border transition-all ${
-                        icon === item.id
-                          ? "border-primary bg-primary/10 text-primary ring-2 ring-primary/20"
-                          : "border-border hover:bg-muted text-muted-foreground"
+                      onClick={() => setIcon(ic.id)}
+                      title={ic.label}
+                      className={`flex size-7 items-center justify-center border transition-all ${
+                        icon === ic.id
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-border text-muted-foreground hover:bg-muted"
                       }`}
                     >
-                      <IconComp className="size-4" />
+                      <IconComp className="size-3.5" />
                     </button>
                   )
                 })}
               </div>
             </div>
-
-            <div className="flex flex-col gap-2">
-              <Label>Color</Label>
-              <div className="grid grid-cols-4 gap-1.5">
-                {ACCOUNT_COLORS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    title={item.name}
-                    onClick={() => setColor(item.id)}
-                    className={`flex size-9 items-center justify-center rounded-lg transition-transform ${
-                      color === item.id
-                        ? "ring-2 ring-foreground ring-offset-2 scale-105"
-                        : "hover:opacity-80"
-                    }`}
-                    style={{ backgroundColor: item.id }}
-                  />
-                ))}
-              </div>
-            </div>
           </div>
 
           {/* Notes */}
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="notes">Notes (Optional)</Label>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="acc-notes">Notes (Optional)</Label>
             <Textarea
-              id="notes"
-              placeholder="Additional details or reference notes..."
+              id="acc-notes"
+              placeholder="e.g. Primary salary account linked with debit card"
+              rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              rows={2}
             />
           </div>
 
-          {/* Active / Inactive status */}
-          <div className="flex items-center justify-between rounded-xl border p-3">
-            <div className="flex flex-col gap-0.5">
-              <Label htmlFor="is-active" className="font-medium cursor-pointer">
-                Active Account
-              </Label>
-              <span className="text-xs text-muted-foreground">
-                Inactive accounts are archived and hidden from quick selection.
-              </span>
+          {/* Status Toggle */}
+          {isEditing && (
+            <div className="flex items-center justify-between border p-3">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-xs font-medium">Active Account</span>
+                <span className="text-[11px] text-muted-foreground">
+                  Archived accounts are excluded from total balance
+                </span>
+              </div>
+              <Switch checked={isActive} onCheckedChange={setIsActive} />
             </div>
-            <Switch
-              id="is-active"
-              checked={isActive}
-              onCheckedChange={setIsActive}
-            />
-          </div>
+          )}
 
           <DialogFooter className="mt-2">
             <Button
               type="button"
               variant="outline"
+              size="sm"
               onClick={() => onOpenChange(false)}
               disabled={submitting}
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" size="sm" disabled={submitting}>
               {submitting
                 ? "Saving..."
                 : isEditing
-                ? "Save Changes"
-                : "Create Account"}
+                  ? "Save Changes"
+                  : "Create Account"}
             </Button>
           </DialogFooter>
         </form>

@@ -30,7 +30,11 @@ export function parseFileToRawRows(file: File): Promise<any[]> {
         const json = XLSX.utils.sheet_to_json(worksheet, { defval: "" })
         resolve(json)
       } catch (err) {
-        reject(new Error("Failed to parse spreadsheet file. Please verify file format."))
+        reject(
+          new Error(
+            "Failed to parse spreadsheet file. Please verify file format."
+          )
+        )
       }
     }
     reader.onerror = () => reject(new Error("Failed to read file"))
@@ -45,12 +49,34 @@ export function normalizeImportRows(rawRows: any[]): ParsedImportRow[] {
     const findKey = (candidates: string[]) =>
       keys.find((k) => candidates.includes(k.toLowerCase().trim()))
 
-    const dateKey = findKey(["date", "transaction date", "tx date", "value date", "posted date", "time"])
-    const descKey = findKey(["description", "narrative", "narration", "details", "remarks", "memo", "title", "particulars"])
+    const dateKey = findKey([
+      "date",
+      "transaction date",
+      "tx date",
+      "value date",
+      "posted date",
+      "time",
+    ])
+    const descKey = findKey([
+      "description",
+      "narrative",
+      "narration",
+      "details",
+      "remarks",
+      "memo",
+      "title",
+      "particulars",
+    ])
     const amountKey = findKey(["amount", "total", "net", "value", "amt"])
     const debitKey = findKey(["debit", "withdrawal", "dr", "expense", "spent"])
     const creditKey = findKey(["credit", "deposit", "cr", "income", "received"])
-    const typeKey = findKey(["type", "transaction type", "tx type", "dr/cr", "d/c"])
+    const typeKey = findKey([
+      "type",
+      "transaction type",
+      "tx type",
+      "dr/cr",
+      "d/c",
+    ])
     const catKey = findKey(["category", "tag", "expense type", "head"])
 
     let rawDate = dateKey ? row[dateKey] : ""
@@ -67,7 +93,9 @@ export function normalizeImportRows(rawRows: any[]): ParsedImportRow[] {
       rawAmount = Math.abs(Number(row[creditKey]))
       rawType = "income"
     } else if (amountKey && row[amountKey] !== "") {
-      const parsed = parseFloat(String(row[amountKey]).replace(/[^0-9.-]+/g, ""))
+      const parsed = parseFloat(
+        String(row[amountKey]).replace(/[^0-9.-]+/g, "")
+      )
       if (!isNaN(parsed)) {
         if (parsed < 0) {
           rawAmount = Math.abs(parsed)
@@ -77,9 +105,15 @@ export function normalizeImportRows(rawRows: any[]): ParsedImportRow[] {
           // Check type column if present
           if (typeKey && String(row[typeKey]).toLowerCase().includes("in")) {
             rawType = "income"
-          } else if (typeKey && String(row[typeKey]).toLowerCase().includes("cr")) {
+          } else if (
+            typeKey &&
+            String(row[typeKey]).toLowerCase().includes("cr")
+          ) {
             rawType = "income"
-          } else if (typeKey && String(row[typeKey]).toLowerCase().includes("tr")) {
+          } else if (
+            typeKey &&
+            String(row[typeKey]).toLowerCase().includes("tr")
+          ) {
             rawType = "transfer"
           } else {
             rawType = "expense"
@@ -144,7 +178,9 @@ export async function executeBatchImport(
   let successCount = 0
   let failCount = 0
 
-  const validRows = rows.filter((r) => r.isValid && r.amount !== null && r.amount > 0)
+  const validRows = rows.filter(
+    (r) => r.isValid && r.amount !== null && r.amount > 0
+  )
 
   for (const row of validRows) {
     try {
@@ -173,8 +209,19 @@ export async function executeBatchImport(
 
 // ---------------- EXPORT HANDLERS ----------------
 
-export function exportToCSV(transactions: Transaction[], filename: string = "banklog-transactions.csv") {
-  const headers = ["Date", "Type", "Description", "Category", "Account", "Amount (INR)", "Payment Method"]
+export function exportToCSV(
+  transactions: Transaction[],
+  filename: string = "banklog-transactions.csv"
+) {
+  const headers = [
+    "Date",
+    "Type",
+    "Description",
+    "Category",
+    "Account",
+    "Amount (INR)",
+    "Payment Method",
+  ]
   const rows = transactions.map((tx) => [
     formatDate(tx.date),
     tx.type.toUpperCase(),
@@ -185,7 +232,9 @@ export function exportToCSV(transactions: Transaction[], filename: string = "ban
     `"${(tx.paymentMethod || "").replace(/"/g, '""')}"`,
   ])
 
-  const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n")
+  const csvContent =
+    "data:text/csv;charset=utf-8," +
+    [headers.join(","), ...rows.map((r) => r.join(","))].join("\n")
   const encodedUri = encodeURI(csvContent)
   const link = document.createElement("a")
   link.setAttribute("href", encodedUri)
@@ -195,13 +244,19 @@ export function exportToCSV(transactions: Transaction[], filename: string = "ban
   document.body.removeChild(link)
 }
 
-export function exportToExcel(transactions: Transaction[], filename: string = "banklog-transactions.xlsx") {
+export function exportToExcel(
+  transactions: Transaction[],
+  filename: string = "banklog-transactions.xlsx"
+) {
   const data = transactions.map((tx) => ({
     Date: formatDate(tx.date),
     Type: tx.type.toUpperCase(),
     Description: tx.description,
     Category: tx.category || "-",
-    Account: tx.type === "transfer" ? `${tx.fromAccountName} → ${tx.toAccountName}` : tx.accountName || "-",
+    Account:
+      tx.type === "transfer"
+        ? `${tx.fromAccountName} → ${tx.toAccountName}`
+        : tx.accountName || "-",
     Amount: tx.type === "expense" ? -tx.amount : tx.amount,
     "Payment Method": tx.paymentMethod || "-",
   }))
@@ -247,7 +302,9 @@ export function exportToJSON(
     })),
   }
 
-  const jsonStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportData, null, 2))
+  const jsonStr =
+    "data:text/json;charset=utf-8," +
+    encodeURIComponent(JSON.stringify(exportData, null, 2))
   const link = document.createElement("a")
   link.setAttribute("href", jsonStr)
   link.setAttribute("download", filename)
@@ -271,10 +328,16 @@ export function exportToPDF(
   doc.setFontSize(11)
   doc.setTextColor(100)
   doc.text(title, 14, 28)
-  doc.text(`Generated on: ${new Date().toLocaleDateString("en-IN", { dateStyle: "long" })}`, 14, 34)
+  doc.text(
+    `Generated on: ${new Date().toLocaleDateString("en-IN", { dateStyle: "long" })}`,
+    14,
+    34
+  )
 
   // Account Balances Summary
-  const totalBalance = accounts.filter((a) => a.isActive).reduce((s, a) => s + a.currentBalance, 0)
+  const totalBalance = accounts
+    .filter((a) => a.isActive)
+    .reduce((s, a) => s + a.currentBalance, 0)
   doc.setFontSize(12)
   doc.setTextColor(20)
   doc.text(`Total Net Balance: ${formatCurrency(totalBalance)}`, 14, 44)
@@ -297,14 +360,19 @@ export function exportToPDF(
   )
 
   // Transactions Table
-  const tableRows = transactions.slice(0, 200).map((tx) => [
-    formatDate(tx.date),
-    tx.type.toUpperCase(),
-    tx.description,
-    tx.category || "-",
-    tx.type === "transfer" ? `${tx.fromAccountName} → ${tx.toAccountName}` : tx.accountName || "-",
-    (tx.type === "expense" ? "-" : tx.type === "income" ? "+" : "") + formatCurrency(tx.amount),
-  ])
+  const tableRows = transactions
+    .slice(0, 200)
+    .map((tx) => [
+      formatDate(tx.date),
+      tx.type.toUpperCase(),
+      tx.description,
+      tx.category || "-",
+      tx.type === "transfer"
+        ? `${tx.fromAccountName} → ${tx.toAccountName}`
+        : tx.accountName || "-",
+      (tx.type === "expense" ? "-" : tx.type === "income" ? "+" : "") +
+        formatCurrency(tx.amount),
+    ])
 
   autoTable(doc, {
     startY: 58,

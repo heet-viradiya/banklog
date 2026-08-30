@@ -4,11 +4,31 @@ import React, { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import { useAuth } from "@/components/auth-provider"
 import { AppHeader } from "@/components/app-header"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { subscribeToAccounts } from "@/lib/services/account-service"
 import { subscribeToCategories } from "@/lib/services/category-service"
 import { Account } from "@/types/account"
@@ -24,13 +44,10 @@ import { toast } from "sonner"
 import {
   Upload,
   FileSpreadsheet,
-  FileText,
   CheckCircle2,
   AlertCircle,
-  ArrowRight,
   Download,
   Trash2,
-  RefreshCw,
 } from "lucide-react"
 
 export default function ImportPage() {
@@ -59,7 +76,9 @@ export default function ImportPage() {
       }
     })
 
-    const unsubCat = subscribeToCategories(user.uid, (data) => setCategories(data))
+    const unsubCat = subscribeToCategories(user.uid, (data) =>
+      setCategories(data)
+    )
 
     return () => {
       unsubAcc()
@@ -158,11 +177,14 @@ export default function ImportPage() {
       <AppHeader title="Import" />
       <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">Import Data</h2>
+            <h2 className="text-2xl font-bold tracking-tight">
+              Import Transactions
+            </h2>
             <p className="text-sm text-muted-foreground">
-              Import transactions from CSV or Excel (.xlsx) files with instant preview.
+              Import transactions from CSV or Excel (.xlsx) files with instant
+              preview.
             </p>
           </div>
           <Button variant="outline" size="sm" onClick={handleDownloadSample}>
@@ -171,33 +193,51 @@ export default function ImportPage() {
           </Button>
         </div>
 
-        {/* Step 1: Account Selection & File Upload */}
+        {/* Step 1 & 2: Account Selection & Upload */}
         {!importSuccess && (
           <div className="grid gap-6 lg:grid-cols-3">
             {/* Target Account Selector */}
             <Card className="lg:col-span-1">
               <CardHeader>
-                <CardTitle className="text-base">1. Destination Account</CardTitle>
+                <CardTitle className="text-sm font-semibold">
+                  1. Destination Account
+                </CardTitle>
                 <CardDescription>
                   Select the account to assign imported records
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
-                <Label htmlFor="import-target-acc">Target Account</Label>
-                <select
-                  id="import-target-acc"
+                <Label>Target Account</Label>
+                <Select
+                  items={activeAccounts.map((a) => ({
+                    value: a.id,
+                    label: `${a.name} (${formatCurrency(a.currentBalance, a.currency)})`,
+                  }))}
                   value={targetAccountId}
-                  onChange={(e) => setTargetAccountId(e.target.value)}
-                  className="flex h-10 w-full rounded-2xl border border-transparent bg-input/50 px-3 py-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onValueChange={(val) => setTargetAccountId(val ?? "")}
                 >
-                  {activeAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name} ({formatCurrency(acc.currentBalance, acc.currency)})
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Imported income and expenses will automatically update this account's balance.
+                  <SelectTrigger className="h-8 w-full text-xs">
+                    <SelectValue placeholder="Select Destination Account">
+                      {(val) => {
+                        const a = activeAccounts.find((x) => x.id === val)
+                        return a
+                          ? `${a.name} (${formatCurrency(a.currentBalance, a.currency)})`
+                          : val || "Select Destination Account"
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {activeAccounts.map((acc) => (
+                      <SelectItem key={acc.id} value={acc.id}>
+                        {acc.name} (
+                        {formatCurrency(acc.currentBalance, acc.currency)})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Imported income and expenses will automatically update this
+                  account's balance.
                 </p>
               </CardContent>
             </Card>
@@ -205,7 +245,9 @@ export default function ImportPage() {
             {/* Upload Zone */}
             <Card className="lg:col-span-2">
               <CardHeader>
-                <CardTitle className="text-base">2. Upload Spreadsheet File</CardTitle>
+                <CardTitle className="text-sm font-semibold">
+                  2. Upload Spreadsheet File
+                </CardTitle>
                 <CardDescription>
                   Supports .csv and .xlsx spreadsheet formats
                 </CardDescription>
@@ -223,35 +265,39 @@ export default function ImportPage() {
                 {!file ? (
                   <label
                     htmlFor="import-file-input"
-                    className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed p-8 text-center cursor-pointer hover:bg-muted/30 transition-colors"
+                    className="flex cursor-pointer flex-col items-center justify-center gap-2 border border-dashed p-8 text-center transition-colors hover:bg-muted/30"
                   >
-                    <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                      <Upload className="size-6" />
+                    <div className="flex size-10 items-center justify-center bg-primary/10 text-primary">
+                      <Upload className="size-5" />
                     </div>
                     <div>
-                      <p className="font-semibold text-sm">
-                        Click to upload CSV or Excel spreadsheet
+                      <p className="text-xs font-semibold">
+                        Click to select CSV or Excel spreadsheet
                       </p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Automatic column mapping for Date, Amount, Description, and Category
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        Automatic column mapping for Date, Amount, Description,
+                        and Category
                       </p>
                     </div>
                   </label>
                 ) : (
-                  <div className="flex items-center justify-between rounded-2xl border bg-muted/20 p-4">
-                    <div className="flex items-center gap-3">
-                      <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                        <FileSpreadsheet className="size-5" />
-                      </div>
+                  <div className="flex items-center justify-between border p-3">
+                    <div className="flex items-center gap-2.5">
+                      <FileSpreadsheet className="size-5 text-primary" />
                       <div>
-                        <p className="font-semibold text-sm">{file.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {(file.size / 1024).toFixed(1)} KB • {parsedRows.length} rows parsed
+                        <p className="text-xs font-medium">{file.name}</p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {(file.size / 1024).toFixed(1)} KB •{" "}
+                          {parsedRows.length} rows parsed
                         </p>
                       </div>
                     </div>
-                    <Button variant="ghost" size="icon-sm" onClick={handleReset}>
-                      <Trash2 className="size-4 text-destructive" />
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={handleReset}
+                    >
+                      <Trash2 className="size-3.5 text-destructive" />
                     </Button>
                   </div>
                 )}
@@ -262,25 +308,26 @@ export default function ImportPage() {
 
         {/* Success Banner */}
         {importSuccess && (
-          <Card className="border-emerald-500/30 bg-emerald-500/5 p-8 text-center flex flex-col items-center justify-center">
-            <div className="flex size-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 mb-3">
-              <CheckCircle2 className="size-6" />
+          <Card className="flex flex-col items-center justify-center p-8 text-center">
+            <div className="mb-3 flex size-10 items-center justify-center bg-emerald-500/10 text-emerald-600">
+              <CheckCircle2 className="size-5" />
             </div>
-            <h3 className="text-lg font-bold text-emerald-700 dark:text-emerald-400">
-              Import Completed!
+            <h3 className="text-base font-bold text-emerald-700 dark:text-emerald-400">
+              Import Completed
             </h3>
-            <p className="text-sm text-muted-foreground max-w-md mt-1">
+            <p className="mt-1 max-w-md text-xs text-muted-foreground">
               Successfully created {importedCount} transactions and adjusted the
               account balance.
             </p>
-            <div className="mt-6 flex gap-3">
+            <div className="mt-5 flex gap-2">
               <Button
+                size="sm"
                 render={<Link href="/transactions" />}
                 nativeButton={false}
               >
                 View Transactions
               </Button>
-              <Button variant="outline" onClick={handleReset}>
+              <Button size="sm" variant="outline" onClick={handleReset}>
                 Import Another File
               </Button>
             </div>
@@ -289,28 +336,34 @@ export default function ImportPage() {
 
         {/* Preview Table */}
         {!importSuccess && parsedRows.length > 0 && (
-          <Card>
-            <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3">
+          <Card className="overflow-hidden">
+            <CardHeader className="flex flex-col gap-3 border-b pb-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <CardTitle className="text-base">Preview & Validation</CardTitle>
+                <CardTitle className="text-sm font-semibold">
+                  Preview & Validation
+                </CardTitle>
                 <CardDescription>
                   Review rows before finalizing import to account
                 </CardDescription>
               </div>
 
               <div className="flex items-center gap-2">
-                <Badge variant="secondary" className="gap-1 text-emerald-600 bg-emerald-500/10">
+                <Badge
+                  variant="outline"
+                  className="gap-1 border-emerald-500/30 text-emerald-600"
+                >
                   <CheckCircle2 className="size-3" /> {validRowsCount} Valid
                 </Badge>
                 {invalidRowsCount > 0 && (
-                  <Badge variant="outline" className="gap-1 text-rose-600 border-rose-500/30">
-                    <AlertCircle className="size-3" /> {invalidRowsCount} Invalid
+                  <Badge variant="destructive" className="gap-1">
+                    <AlertCircle className="size-3" /> {invalidRowsCount}{" "}
+                    Invalid
                   </Badge>
                 )}
                 <Button
                   onClick={handleExecuteImport}
                   disabled={importing || validRowsCount === 0}
-                  size="sm"
+                  size="xs"
                   className="ml-2"
                 >
                   {importing
@@ -319,70 +372,82 @@ export default function ImportPage() {
                 </Button>
               </div>
             </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead>
-                    <tr className="border-b text-muted-foreground">
-                      <th className="pb-2.5 font-medium">#</th>
-                      <th className="pb-2.5 font-medium">Date</th>
-                      <th className="pb-2.5 font-medium">Description</th>
-                      <th className="pb-2.5 font-medium">Type</th>
-                      <th className="pb-2.5 font-medium">Category</th>
-                      <th className="pb-2.5 font-medium text-right">Amount</th>
-                      <th className="pb-2.5 font-medium text-center">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/40">
-                    {parsedRows.slice(0, 50).map((row, index) => (
-                      <tr
-                        key={index}
-                        className={!row.isValid ? "bg-rose-500/5 text-rose-700" : ""}
-                      >
-                        <td className="py-2.5 text-muted-foreground">{row.index}</td>
-                        <td className="py-2.5">{row.date}</td>
-                        <td className="py-2.5 font-medium max-w-[200px] truncate">
-                          {row.description}
-                        </td>
-                        <td className="py-2.5">
-                          <span
-                            className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${
-                              row.type === "income"
-                                ? "bg-emerald-500/10 text-emerald-600"
-                                : "bg-rose-500/10 text-rose-600"
-                            }`}
-                          >
-                            {row.type}
-                          </span>
-                        </td>
-                        <td className="py-2.5">
-                          <span className="truncate max-w-[120px] inline-block">
-                            {row.category}
-                          </span>
-                        </td>
-                        <td
-                          className={`py-2.5 text-right font-semibold ${
-                            row.type === "income" ? "text-emerald-600" : "text-rose-600"
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[50px]">#</TableHead>
+                    <TableHead className="w-[110px]">Date</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead className="w-[90px]">Type</TableHead>
+                    <TableHead className="w-[140px]">Category</TableHead>
+                    <TableHead className="w-[120px] text-right">
+                      Amount
+                    </TableHead>
+                    <TableHead className="w-[90px] text-center">
+                      Status
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {parsedRows.slice(0, 50).map((row, index) => (
+                    <TableRow
+                      key={index}
+                      className={
+                        !row.isValid
+                          ? "bg-rose-500/5 text-rose-700 hover:bg-rose-500/10"
+                          : "hover:bg-muted/40"
+                      }
+                    >
+                      <TableCell className="font-mono text-[11px] text-muted-foreground">
+                        {row.index}
+                      </TableCell>
+                      <TableCell className="font-mono text-[11px] text-muted-foreground">
+                        {row.date}
+                      </TableCell>
+                      <TableCell className="max-w-[200px] truncate text-xs font-medium">
+                        {row.description}
+                      </TableCell>
+                      <TableCell>
+                        <span
+                          className={`inline-block px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                            row.type === "income"
+                              ? "bg-emerald-500/10 text-emerald-600"
+                              : "bg-rose-500/10 text-rose-600"
                           }`}
                         >
-                          {row.amount !== null ? formatCurrency(row.amount) : "-"}
-                        </td>
-                        <td className="py-2.5 text-center">
-                          {row.isValid ? (
-                            <CheckCircle2 className="size-4 text-emerald-600 inline" />
-                          ) : (
-                            <span className="text-[10px] text-rose-600 font-medium">
-                              {row.error}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                          {row.type}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <span className="inline-block max-w-[120px] truncate">
+                          {row.category}
+                        </span>
+                      </TableCell>
+                      <TableCell
+                        className={`text-right font-mono text-xs font-bold tabular-nums ${
+                          row.type === "income"
+                            ? "text-emerald-600"
+                            : "text-rose-600"
+                        }`}
+                      >
+                        {row.amount !== null ? formatCurrency(row.amount) : "-"}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {row.isValid ? (
+                          <CheckCircle2 className="inline size-3.5 text-emerald-600" />
+                        ) : (
+                          <span className="text-[10px] font-medium text-rose-600">
+                            {row.error}
+                          </span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
               {parsedRows.length > 50 && (
-                <p className="text-xs text-muted-foreground text-center pt-3 border-t">
+                <p className="border-t py-2.5 text-center text-xs text-muted-foreground">
                   Showing first 50 rows of {parsedRows.length} total rows.
                 </p>
               )}

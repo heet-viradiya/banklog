@@ -3,15 +3,30 @@
 import React, { useState, useEffect, useMemo } from "react"
 import { useAuth } from "@/components/auth-provider"
 import { AppHeader } from "@/components/app-header"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { subscribeToAccounts } from "@/lib/services/account-service"
 import { subscribeToTransactions } from "@/lib/services/transaction-service"
 import { Account } from "@/types/account"
 import { Transaction } from "@/types/transaction"
 import { formatCurrency } from "@/lib/format"
+import { exportToPDF } from "@/lib/services/import-export-service"
 import {
   ChartContainer,
   ChartTooltip,
@@ -28,8 +43,6 @@ import {
   PieChart,
   Pie,
   Cell,
-  LineChart,
-  Line,
 } from "recharts"
 import {
   ArrowDownLeft,
@@ -40,6 +53,7 @@ import {
   BarChart3,
   Calendar,
   Landmark,
+  Download,
 } from "lucide-react"
 
 const CATEGORY_PALETTE = [
@@ -63,12 +77,8 @@ const chartBarConfig: ChartConfig = {
     color: "#059669",
   },
   expense: {
-    label: "Expense",
+    label: "Expenses",
     color: "#e11d48",
-  },
-  net: {
-    label: "Net Change",
-    color: "#2563eb",
   },
 }
 
@@ -77,7 +87,9 @@ export default function ReportsPage() {
   const [accounts, setAccounts] = useState<Account[]>([])
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [loading, setLoading] = useState(true)
-  const [timeRange, setTimeRange] = useState<"6_months" | "12_months" | "all">("6_months")
+  const [timeRange, setTimeRange] = useState<
+    "6_months" | "12_months" | "all_time"
+  >("6_months")
 
   useEffect(() => {
     if (!user) return
@@ -97,8 +109,7 @@ export default function ReportsPage() {
         accLoaded = true
         check()
       },
-      (err) => {
-        console.error(err)
+      () => {
         accLoaded = true
         check()
       }
@@ -111,8 +122,7 @@ export default function ReportsPage() {
         txLoaded = true
         check()
       },
-      (err) => {
-        console.error(err)
+      () => {
         txLoaded = true
         check()
       }
@@ -124,75 +134,99 @@ export default function ReportsPage() {
     }
   }, [user])
 
-  // Filtered transactions by selected time range
-  const { filteredTransactions, monthsList } = useMemo(() => {
+  // Filter transactions according to selected range
+  const filteredTransactions = useMemo(() => {
+    if (timeRange === "all_time") return transactions
+
     const now = new Date()
-    const monthsCount = timeRange === "6_months" ? 6 : timeRange === "12_months" ? 12 : 36
-    const months: { label: string; year: number; month: number }[] = []
-
-    for (let i = monthsCount - 1; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
-      const label = d.toLocaleString("en-IN", { month: "short", year: "2-digit" })
-      months.push({ label, year: d.getFullYear(), month: d.getMonth() })
-    }
-
-    const earliestAllowed = new Date(
+    const monthsLimit = timeRange === "6_months" ? 6 : 12
+    const cutoff = new Date(
       now.getFullYear(),
-      now.getMonth() - (monthsCount - 1),
+      now.getMonth() - monthsLimit + 1,
       1
     ).getTime()
 
-    const filtered = transactions.filter((tx) => {
-      if (timeRange === "all") return true
-      return tx.date >= earliestAllowed
-    })
-
-    return { filteredTransactions: filtered, monthsList: months }
+    return transactions.filter((tx) => tx.date >= cutoff)
   }, [transactions, timeRange])
 
-  // Monthly data array for Bar / Line charts
+  // Aggregate monthly data
   const monthlyData = useMemo(() => {
-    return monthsList.map((m) => {
-      let income = 0
-      let expense = 0
+    const monthsMap: Record<
+      string,
+      {
+        month: string
+        sortKey: string
+        income: number
+        expense: number
+        net: number
+      }
+    > = {}
 
-      filteredTransactions.forEach((tx) => {
-        const txDate = new Date(tx.date)
-        if (txDate.getFullYear() === m.year && txDate.getMonth() === m.month) {
-          if (tx.type === "income") income += tx.amount
-          else if (tx.type === "expense") expense += tx.amount
-        }
+    const now = new Date()
+    const numMonths =
+      timeRange === "6_months" ? 6 : timeRange === "12_months" ? 12 : 24
+
+    for (let i = numMonths - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+      const sortKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+      const monthLabel = d.toLocaleString("default", {
+        month: "short",
+        year: "2-digit",
       })
+      monthsMap[sortKey] = {
+        month: monthLabel,
+        sortKey,
+        income: 0,
+        expense: 0,
+        net: 0,
+      }
+    }
 
-      return {
-        month: m.label,
-        income,
-        expense,
-        net: income - expense,
+    filteredTransactions.forEach((tx) => {
+      const d = new Date(tx.date)
+      const sortKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+      if (monthsMap[sortKey]) {
+        if (tx.type === "income") {
+          monthsMap[sortKey].income += tx.amount
+        } else if (tx.type === "expense") {
+          monthsMap[sortKey].expense += tx.amount
+        }
       }
     })
-  }, [monthsList, filteredTransactions])
 
-  // Period Aggregate Metrics
-  const { periodIncome, periodExpense, periodNet, periodSavingsRate } = useMemo(() => {
-    let inc = 0
-    let exp = 0
-    filteredTransactions.forEach((tx) => {
-      if (tx.type === "income") inc += tx.amount
-      else if (tx.type === "expense") exp += tx.amount
+    const list = Object.values(monthsMap).sort((a, b) =>
+      a.sortKey.localeCompare(b.sortKey)
+    )
+    list.forEach((m) => {
+      m.net = m.income - m.expense
     })
-    const net = inc - exp
-    const rate = inc > 0 ? Math.round((net / inc) * 100) : 0
 
-    return {
-      periodIncome: inc,
-      periodExpense: exp,
-      periodNet: net,
-      periodSavingsRate: rate,
-    }
-  }, [filteredTransactions])
+    return list
+  }, [filteredTransactions, timeRange])
 
-  // Category breakdown for selected period
+  // Period Summary Metrics
+  const { periodIncome, periodExpense, periodNet, savingsRate } =
+    useMemo(() => {
+      let inc = 0
+      let exp = 0
+
+      filteredTransactions.forEach((tx) => {
+        if (tx.type === "income") inc += tx.amount
+        else if (tx.type === "expense") exp += tx.amount
+      })
+
+      const net = inc - exp
+      const rate = inc > 0 ? Math.round((net / inc) * 100) : 0
+
+      return {
+        periodIncome: inc,
+        periodExpense: exp,
+        periodNet: net,
+        savingsRate: rate,
+      }
+    }, [filteredTransactions])
+
+  // Category Breakdown Data
   const categoryData = useMemo(() => {
     const map: Record<string, { total: number; count: number }> = {}
 
@@ -251,25 +285,49 @@ export default function ReportsPage() {
     return cfg
   }, [accountDistribution])
 
+  const handleExportPDF = () => {
+    if (filteredTransactions.length === 0) return
+    exportToPDF(
+      filteredTransactions,
+      accounts,
+      `BankLog Financial Report (${timeRange.replace("_", " ")})`
+    )
+  }
+
   return (
     <>
-      <AppHeader title="Reports" />
+      <AppHeader
+        title="Reports"
+        action={
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={handleExportPDF}
+            disabled={loading || filteredTransactions.length === 0}
+            className="hidden sm:inline-flex"
+          >
+            <Download data-icon="inline-start" />
+            Export PDF
+          </Button>
+        }
+      />
       <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
         {/* Header & Time Range Filter */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">Financial Reports</h2>
+            <h2 className="text-2xl font-bold tracking-tight">Reports</h2>
             <p className="text-sm text-muted-foreground">
-              Analyze historical income, expenses, category spending, and account trends.
+              Analyze historical cash flow, spending distribution, and savings
+              rate.
             </p>
           </div>
 
-          {/* Time range pills */}
-          <div className="inline-flex rounded-xl border bg-muted/40 p-1 self-start sm:self-auto">
+          {/* Time range tabs */}
+          <div className="inline-flex self-start border bg-muted/40 p-0.5 sm:self-auto">
             <button
               type="button"
               onClick={() => setTimeRange("6_months")}
-              className={`rounded-lg px-3 py-1 text-xs font-medium transition-all ${
+              className={`px-3 py-1 text-xs font-medium transition-all ${
                 timeRange === "6_months"
                   ? "bg-background text-foreground shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -280,7 +338,7 @@ export default function ReportsPage() {
             <button
               type="button"
               onClick={() => setTimeRange("12_months")}
-              className={`rounded-lg px-3 py-1 text-xs font-medium transition-all ${
+              className={`px-3 py-1 text-xs font-medium transition-all ${
                 timeRange === "12_months"
                   ? "bg-background text-foreground shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -290,9 +348,9 @@ export default function ReportsPage() {
             </button>
             <button
               type="button"
-              onClick={() => setTimeRange("all")}
-              className={`rounded-lg px-3 py-1 text-xs font-medium transition-all ${
-                timeRange === "all"
+              onClick={() => setTimeRange("all_time")}
+              className={`px-3 py-1 text-xs font-medium transition-all ${
+                timeRange === "all_time"
                   ? "bg-background text-foreground shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
               }`}
@@ -302,46 +360,60 @@ export default function ReportsPage() {
           </div>
         </div>
 
-        {/* Period Summary Cards */}
+        {/* Period Summary Metric Cards */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card className="bg-emerald-500/5 border-emerald-500/20">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
                 Period Income
-              </CardDescription>
+              </CardTitle>
               <ArrowDownLeft className="size-4 text-emerald-600" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
-                {loading ? <Skeleton className="h-8 w-24" /> : formatCurrency(periodIncome)}
+              <div className="font-mono text-2xl font-bold tracking-tight text-emerald-600 tabular-nums dark:text-emerald-400">
+                {loading ? (
+                  <Skeleton className="h-8 w-24" />
+                ) : (
+                  formatCurrency(periodIncome)
+                )}
               </div>
-              <p className="text-xs text-muted-foreground mt-1">Total earnings in period</p>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-rose-500/5 border-rose-500/20">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription className="text-xs font-medium text-rose-700 dark:text-rose-400">
-                Period Expenses
-              </CardDescription>
-              <ArrowUpRight className="size-4 text-rose-600" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tracking-tight text-rose-600 dark:text-rose-400">
-                {loading ? <Skeleton className="h-8 w-24" /> : formatCurrency(periodExpense)}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">Total spending in period</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Total revenue recorded
+              </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription className="text-xs font-medium">Net Savings</CardDescription>
-              <Scale className="size-4 text-primary" />
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Period Expenses
+              </CardTitle>
+              <ArrowUpRight className="size-4 text-rose-600" />
+            </CardHeader>
+            <CardContent>
+              <div className="font-mono text-2xl font-bold tracking-tight text-rose-600 tabular-nums dark:text-rose-400">
+                {loading ? (
+                  <Skeleton className="h-8 w-24" />
+                ) : (
+                  formatCurrency(periodExpense)
+                )}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Total outflow recorded
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Net Period Savings
+              </CardTitle>
+              <Scale className="size-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
               <div
-                className={`text-2xl font-bold tracking-tight ${
+                className={`font-mono text-2xl font-bold tracking-tight tabular-nums ${
                   periodNet >= 0
                     ? "text-emerald-600 dark:text-emerald-400"
                     : "text-rose-600 dark:text-rose-400"
@@ -353,45 +425,97 @@ export default function ReportsPage() {
                   `${periodNet >= 0 ? "+" : ""}${formatCurrency(periodNet)}`
                 )}
               </div>
-              <p className="text-xs text-muted-foreground mt-1">Income minus expenses</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Income minus expenses
+              </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardDescription className="text-xs font-medium">Savings Rate</CardDescription>
-              <TrendingUp className="size-4 text-primary" />
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Savings Rate
+              </CardTitle>
+              <TrendingUp className="size-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold tracking-tight">
-                {loading ? <Skeleton className="h-8 w-16" /> : `${periodSavingsRate}%`}
+              <div
+                className={`font-mono text-2xl font-bold tracking-tight tabular-nums ${
+                  savingsRate >= 20
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : savingsRate >= 0
+                      ? "text-foreground"
+                      : "text-rose-600 dark:text-rose-400"
+                }`}
+              >
+                {loading ? (
+                  <Skeleton className="h-8 w-16" />
+                ) : (
+                  `${savingsRate}%`
+                )}
               </div>
-              <p className="text-xs text-muted-foreground mt-1">Of total earned income</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Retained income percentage
+              </p>
             </CardContent>
           </Card>
         </div>
 
-        {/* Charts Row 1: Income vs Expense Bar Chart */}
+        {/* Charts Row 1: Monthly Income vs Expenses Comparison */}
         <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <BarChart3 className="size-5 text-primary" />
-              <div>
-                <CardTitle className="text-base">Income vs Expenses Comparison</CardTitle>
-                <CardDescription>Monthly comparison of income and expenses</CardDescription>
-              </div>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <div>
+              <CardTitle className="text-base">
+                Monthly Income vs Expenses
+              </CardTitle>
+              <CardDescription>
+                Historical comparison of earnings and outlays
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-3 text-xs">
+              <span className="flex items-center gap-1.5 font-medium">
+                <span className="inline-block size-2 bg-emerald-600" /> Income
+              </span>
+              <span className="flex items-center gap-1.5 font-medium">
+                <span className="inline-block size-2 bg-rose-600" /> Expenses
+              </span>
             </div>
           </CardHeader>
-          <CardContent className="pt-2">
+          <CardContent className="pt-4">
             {loading ? (
-              <Skeleton className="h-72 w-full rounded-xl" />
+              <Skeleton className="h-64 w-full" />
+            ) : monthlyData.length === 0 ? (
+              <div className="flex flex-col items-center justify-center bg-muted/20 p-10 text-center">
+                <p className="text-xs text-muted-foreground">
+                  No transaction history in this period.
+                </p>
+              </div>
             ) : (
-              <ChartContainer config={chartBarConfig} className="h-72 w-full">
+              <ChartContainer config={chartBarConfig} className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={monthlyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
-                    <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} />
-                    <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={(v) => `₹${v >= 1000 ? `${v / 1000}k` : v}`} />
+                  <BarChart
+                    data={monthlyData}
+                    margin={{ top: 10, right: 10, left: 10, bottom: 0 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      opacity={0.2}
+                    />
+                    <XAxis
+                      dataKey="month"
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fontSize: 11 }}
+                    />
+                    <YAxis
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fontSize: 10 }}
+                      tickFormatter={(val) =>
+                        `₹${val >= 1000 ? `${(val / 1000).toFixed(0)}k` : val}`
+                      }
+                    />
                     <ChartTooltip
                       content={
                         <ChartTooltipContent
@@ -399,8 +523,8 @@ export default function ReportsPage() {
                         />
                       }
                     />
-                    <Bar dataKey="income" fill="#059669" radius={[6, 6, 0, 0]} maxBarSize={32} />
-                    <Bar dataKey="expense" fill="#e11d48" radius={[6, 6, 0, 0]} maxBarSize={32} />
+                    <Bar dataKey="income" fill="#059669" maxBarSize={28} />
+                    <Bar dataKey="expense" fill="#e11d48" maxBarSize={28} />
                   </BarChart>
                 </ResponsiveContainer>
               </ChartContainer>
@@ -414,24 +538,31 @@ export default function ReportsPage() {
           <Card className="flex flex-col">
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2">
-                <PieChartIcon className="size-5 text-primary" />
+                <PieChartIcon className="size-4 text-primary" />
                 <div>
-                  <CardTitle className="text-base">Spending by Category</CardTitle>
+                  <CardTitle className="text-sm font-semibold">
+                    Spending by Category
+                  </CardTitle>
                   <CardDescription>Period expense distribution</CardDescription>
                 </div>
               </div>
             </CardHeader>
-            <CardContent className="flex flex-col gap-4 flex-1">
+            <CardContent className="flex flex-1 flex-col gap-4">
               {loading ? (
-                <Skeleton className="h-64 w-full rounded-xl" />
+                <Skeleton className="h-56 w-full" />
               ) : categoryData.length === 0 ? (
-                <div className="flex flex-col items-center justify-center p-12 text-center bg-muted/20 rounded-2xl flex-1">
-                  <p className="text-xs text-muted-foreground">No expense data in this period.</p>
+                <div className="flex flex-1 flex-col items-center justify-center bg-muted/20 p-10 text-center">
+                  <p className="text-xs text-muted-foreground">
+                    No expense data in this period.
+                  </p>
                 </div>
               ) : (
                 <>
-                  <div className="h-52 w-full">
-                    <ChartContainer config={categoryChartConfig} className="h-full w-full">
+                  <div className="h-48 w-full">
+                    <ChartContainer
+                      config={categoryChartConfig}
+                      className="h-full w-full"
+                    >
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
                           <ChartTooltip
@@ -446,8 +577,8 @@ export default function ReportsPage() {
                             data={categoryData}
                             dataKey="value"
                             nameKey="name"
-                            innerRadius={50}
-                            outerRadius={80}
+                            innerRadius={46}
+                            outerRadius={72}
                             paddingAngle={3}
                           >
                             {categoryData.map((entry, index) => (
@@ -460,7 +591,7 @@ export default function ReportsPage() {
                   </div>
 
                   {/* Category Table */}
-                  <div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto border-t pt-2">
+                  <div className="flex max-h-44 flex-col gap-1 overflow-y-auto border-t pt-2">
                     {categoryData.map((item) => {
                       const pct =
                         periodExpense > 0
@@ -469,21 +600,25 @@ export default function ReportsPage() {
                       return (
                         <div
                           key={item.name}
-                          className="flex items-center justify-between text-xs py-1"
+                          className="flex items-center justify-between border-b border-border/30 py-0.5 text-xs last:border-b-0"
                         >
-                          <div className="flex items-center gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
                             <span
-                              className="size-2.5 rounded-full"
+                              className="size-2 shrink-0"
                               style={{ backgroundColor: item.color }}
                             />
-                            <span className="font-medium">{item.name}</span>
-                            <span className="text-muted-foreground">
+                            <span className="truncate font-medium">
+                              {item.name}
+                            </span>
+                            <span className="shrink-0 text-muted-foreground">
                               ({item.count} tx)
                             </span>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-muted-foreground">{pct}%</span>
-                            <span className="font-semibold">
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-muted-foreground">
+                              {pct}%
+                            </span>
+                            <span className="font-mono font-semibold tabular-nums">
                               {formatCurrency(item.value)}
                             </span>
                           </div>
@@ -500,24 +635,33 @@ export default function ReportsPage() {
           <Card className="flex flex-col">
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2">
-                <Landmark className="size-5 text-primary" />
+                <Landmark className="size-4 text-primary" />
                 <div>
-                  <CardTitle className="text-base">Account Asset Distribution</CardTitle>
-                  <CardDescription>Current balance proportion across accounts</CardDescription>
+                  <CardTitle className="text-sm font-semibold">
+                    Account Asset Distribution
+                  </CardTitle>
+                  <CardDescription>
+                    Current balance proportion across accounts
+                  </CardDescription>
                 </div>
               </div>
             </CardHeader>
-            <CardContent className="flex flex-col gap-4 flex-1">
+            <CardContent className="flex flex-1 flex-col gap-4">
               {loading ? (
-                <Skeleton className="h-64 w-full rounded-xl" />
+                <Skeleton className="h-56 w-full" />
               ) : accountDistribution.length === 0 ? (
-                <div className="flex flex-col items-center justify-center p-12 text-center bg-muted/20 rounded-2xl flex-1">
-                  <p className="text-xs text-muted-foreground">No active accounts available.</p>
+                <div className="flex flex-1 flex-col items-center justify-center bg-muted/20 p-10 text-center">
+                  <p className="text-xs text-muted-foreground">
+                    No active accounts available.
+                  </p>
                 </div>
               ) : (
                 <>
-                  <div className="h-52 w-full">
-                    <ChartContainer config={accountChartConfig} className="h-full w-full">
+                  <div className="h-48 w-full">
+                    <ChartContainer
+                      config={accountChartConfig}
+                      className="h-full w-full"
+                    >
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
                           <ChartTooltip
@@ -532,8 +676,8 @@ export default function ReportsPage() {
                             data={accountDistribution}
                             dataKey="value"
                             nameKey="name"
-                            innerRadius={50}
-                            outerRadius={80}
+                            innerRadius={46}
+                            outerRadius={72}
                             paddingAngle={3}
                           >
                             {accountDistribution.map((entry, index) => (
@@ -545,25 +689,35 @@ export default function ReportsPage() {
                     </ChartContainer>
                   </div>
 
-                  <div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto border-t pt-2">
+                  <div className="flex max-h-44 flex-col gap-1 overflow-y-auto border-t pt-2">
                     {accountDistribution.map((item) => {
-                      const totalAccBal = accountDistribution.reduce((s, a) => s + a.value, 0)
-                      const pct = totalAccBal > 0 ? Math.round((item.value / totalAccBal) * 100) : 0
+                      const totalAccBal = accountDistribution.reduce(
+                        (s, a) => s + a.value,
+                        0
+                      )
+                      const pct =
+                        totalAccBal > 0
+                          ? Math.round((item.value / totalAccBal) * 100)
+                          : 0
                       return (
                         <div
                           key={item.name}
-                          className="flex items-center justify-between text-xs py-1"
+                          className="flex items-center justify-between border-b border-border/30 py-0.5 text-xs last:border-b-0"
                         >
-                          <div className="flex items-center gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
                             <span
-                              className="size-2.5 rounded-full"
+                              className="size-2 shrink-0"
                               style={{ backgroundColor: item.color }}
                             />
-                            <span className="font-medium">{item.name}</span>
+                            <span className="truncate font-medium">
+                              {item.name}
+                            </span>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-muted-foreground">{pct}%</span>
-                            <span className="font-semibold">
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-muted-foreground">
+                              {pct}%
+                            </span>
+                            <span className="font-mono font-semibold tabular-nums">
                               {formatCurrency(item.value)}
                             </span>
                           </div>
@@ -578,53 +732,61 @@ export default function ReportsPage() {
         </div>
 
         {/* Monthly Summary Breakdown Table */}
-        <Card>
-          <CardHeader>
+        <Card className="overflow-hidden">
+          <CardHeader className="border-b pb-3">
             <div className="flex items-center gap-2">
-              <Calendar className="size-5 text-primary" />
+              <Calendar className="size-4 text-primary" />
               <div>
-                <CardTitle className="text-base">Monthly Summary Breakdown</CardTitle>
-                <CardDescription>Comprehensive historical view by month</CardDescription>
+                <CardTitle className="text-sm font-semibold">
+                  Monthly Breakdown
+                </CardTitle>
+                <CardDescription>
+                  Comprehensive historical view by calendar month
+                </CardDescription>
               </div>
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-0">
             {loading ? (
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2 p-4">
                 {[1, 2, 3].map((i) => (
-                  <Skeleton key={i} className="h-10 w-full rounded-xl" />
+                  <Skeleton key={i} className="h-8 w-full" />
                 ))}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead>
-                    <tr className="border-b text-muted-foreground">
-                      <th className="pb-3 font-medium">Month</th>
-                      <th className="pb-3 font-medium text-right">Income</th>
-                      <th className="pb-3 font-medium text-right">Expenses</th>
-                      <th className="pb-3 font-medium text-right">Net Change</th>
-                      <th className="pb-3 font-medium text-right">Savings Rate</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/40">
-                    {monthlyData.slice().reverse().map((row) => {
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Month</TableHead>
+                    <TableHead className="text-right">Income</TableHead>
+                    <TableHead className="text-right">Expenses</TableHead>
+                    <TableHead className="text-right">Net Change</TableHead>
+                    <TableHead className="text-right">Savings Rate</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {monthlyData
+                    .slice()
+                    .reverse()
+                    .map((row) => {
                       const rate =
                         row.income > 0
                           ? Math.round((row.net / row.income) * 100)
                           : 0
 
                       return (
-                        <tr key={row.month} className="hover:bg-muted/30">
-                          <td className="py-3 font-semibold">{row.month}</td>
-                          <td className="py-3 text-right font-medium text-emerald-600 dark:text-emerald-400">
+                        <TableRow key={row.month} className="hover:bg-muted/40">
+                          <TableCell className="text-xs font-medium">
+                            {row.month}
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-xs text-emerald-600 tabular-nums dark:text-emerald-400">
                             {formatCurrency(row.income)}
-                          </td>
-                          <td className="py-3 text-right font-medium text-rose-600 dark:text-rose-400">
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-xs text-rose-600 tabular-nums dark:text-rose-400">
                             {formatCurrency(row.expense)}
-                          </td>
-                          <td
-                            className={`py-3 text-right font-bold ${
+                          </TableCell>
+                          <TableCell
+                            className={`text-right font-mono text-xs font-bold tabular-nums ${
                               row.net >= 0
                                 ? "text-emerald-600 dark:text-emerald-400"
                                 : "text-rose-600 dark:text-rose-400"
@@ -632,21 +794,20 @@ export default function ReportsPage() {
                           >
                             {row.net >= 0 ? "+" : ""}
                             {formatCurrency(row.net)}
-                          </td>
-                          <td className="py-3 text-right">
+                          </TableCell>
+                          <TableCell className="text-right">
                             <Badge
-                              variant={rate >= 0 ? "secondary" : "outline"}
-                              className="text-[10px] px-1.5 py-0"
+                              variant={rate >= 0 ? "outline" : "secondary"}
+                              className="px-1.5 py-0 text-[10px]"
                             >
                               {rate}%
                             </Badge>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       )
                     })}
-                  </tbody>
-                </table>
-              </div>
+                </TableBody>
+              </Table>
             )}
           </CardContent>
         </Card>

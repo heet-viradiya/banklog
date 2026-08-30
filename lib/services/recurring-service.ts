@@ -22,7 +22,9 @@ function getRecurringRef(userId: string) {
   return collection(db, "users", userId, "recurring")
 }
 
-function sanitizeFirestoreData<T extends Record<string, any>>(obj: T): Record<string, any> {
+function sanitizeFirestoreData<T extends Record<string, any>>(
+  obj: T
+): Record<string, any> {
   const clean: Record<string, any> = {}
   for (const [key, value] of Object.entries(obj)) {
     if (value !== undefined) {
@@ -77,8 +79,11 @@ export function subscribeToRecurring(
           frequency: data.frequency ?? "monthly",
           startDate: Number(data.startDate) || Date.now(),
           endDate: data.endDate ? Number(data.endDate) : null,
-          lastProcessedDate: data.lastProcessedDate ? Number(data.lastProcessedDate) : null,
-          nextDueDate: Number(data.nextDueDate) || Number(data.startDate) || Date.now(),
+          lastProcessedDate: data.lastProcessedDate
+            ? Number(data.lastProcessedDate)
+            : null,
+          nextDueDate:
+            Number(data.nextDueDate) || Number(data.startDate) || Date.now(),
           isActive: data.isActive !== false,
           createdAt: Number(data.createdAt) || Date.now(),
           updatedAt: Number(data.updatedAt) || Date.now(),
